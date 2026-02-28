@@ -170,7 +170,7 @@ describe('SearchIndexingService', () => {
   describe('indexProduct', () => {
     it('should fetch product, build document, and index in Meilisearch', async () => {
       (prisma.product.findUnique as jest.Mock).mockResolvedValue(mockProduct);
-      (mockIndex.addDocuments as jest.Mock).mockResolvedValue({ taskUid: 1 });
+      mockIndex.addDocuments.mockResolvedValue({ taskUid: 1 });
       (prisma.searchDocument.upsert as jest.Mock).mockResolvedValue({});
 
       await service.indexProduct('prod-1');
@@ -191,7 +191,7 @@ describe('SearchIndexingService', () => {
 
     it('should upsert search document in database', async () => {
       (prisma.product.findUnique as jest.Mock).mockResolvedValue(mockProduct);
-      (mockIndex.addDocuments as jest.Mock).mockResolvedValue({ taskUid: 1 });
+      mockIndex.addDocuments.mockResolvedValue({ taskUid: 1 });
       (prisma.searchDocument.upsert as jest.Mock).mockResolvedValue({});
 
       await service.indexProduct('prod-1');
@@ -227,7 +227,7 @@ describe('SearchIndexingService', () => {
 
   describe('deleteProduct', () => {
     it('should delete from Meilisearch and database', async () => {
-      (mockIndex.deleteDocument as jest.Mock).mockResolvedValue({ taskUid: 2 });
+      mockIndex.deleteDocument.mockResolvedValue({ taskUid: 2 });
       (prisma.searchDocument.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
 
       await service.deleteProduct('prod-1');
@@ -242,7 +242,7 @@ describe('SearchIndexingService', () => {
     });
 
     it('should still delete from database when Meilisearch fails', async () => {
-      (mockIndex.deleteDocument as jest.Mock).mockRejectedValue(new Error('Connection failed'));
+      mockIndex.deleteDocument.mockRejectedValue(new Error('Connection failed'));
       (prisma.searchDocument.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
 
       await service.deleteProduct('prod-1');
@@ -259,7 +259,7 @@ describe('SearchIndexingService', () => {
     it('should fetch all active products and index them', async () => {
       const products = [mockProduct, { ...mockProduct, id: 'prod-2', name: 'Product 2' }];
       (prisma.product.findMany as jest.Mock).mockResolvedValue(products);
-      (mockIndex.addDocuments as jest.Mock).mockResolvedValue({ taskUid: 3 });
+      mockIndex.addDocuments.mockResolvedValue({ taskUid: 3 });
       (prisma.searchDocument.upsert as jest.Mock).mockResolvedValue({});
 
       const count = await service.reindexAll();
@@ -281,7 +281,7 @@ describe('SearchIndexingService', () => {
     it('should upsert search documents for all products', async () => {
       const products = [mockProduct];
       (prisma.product.findMany as jest.Mock).mockResolvedValue(products);
-      (mockIndex.addDocuments as jest.Mock).mockResolvedValue({ taskUid: 3 });
+      mockIndex.addDocuments.mockResolvedValue({ taskUid: 3 });
       (prisma.searchDocument.upsert as jest.Mock).mockResolvedValue({});
 
       await service.reindexAll();
@@ -316,7 +316,7 @@ describe('SearchIndexingService', () => {
         { slug: 'weight', type: 'NUMBER', isFilterable: true },
         { slug: 'in-stock', type: 'BOOLEAN', isFilterable: true },
       ]);
-      (mockIndex.updateSettings as jest.Mock).mockResolvedValue({ taskUid: 4 });
+      mockIndex.updateSettings.mockResolvedValue({ taskUid: 4 });
 
       await service.configureIndex();
 
@@ -338,7 +338,7 @@ describe('SearchIndexingService', () => {
 
     it('should use base attributes when fetching definitions fails', async () => {
       (prisma.attributeDefinition.findMany as jest.Mock).mockRejectedValue(new Error('DB error'));
-      (mockIndex.updateSettings as jest.Mock).mockResolvedValue({ taskUid: 5 });
+      mockIndex.updateSettings.mockResolvedValue({ taskUid: 5 });
 
       await service.configureIndex();
 
@@ -351,9 +351,7 @@ describe('SearchIndexingService', () => {
 
     it('should not throw when index configuration fails', async () => {
       (prisma.attributeDefinition.findMany as jest.Mock).mockResolvedValue([]);
-      (mockIndex.updateSettings as jest.Mock).mockRejectedValue(
-        new Error('Meilisearch unavailable'),
-      );
+      mockIndex.updateSettings.mockRejectedValue(new Error('Meilisearch unavailable'));
 
       await expect(service.configureIndex()).resolves.not.toThrow();
     });

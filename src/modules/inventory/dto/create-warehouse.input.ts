@@ -50,10 +50,7 @@ export const createWarehouseSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
-  countryCode: z
-    .string()
-    .length(2, 'Country code must be exactly 2 characters')
-    .optional(),
+  countryCode: z.string().length(2, 'Country code must be exactly 2 characters').optional(),
   isActive: z.boolean().optional(),
   priority: z.number().int().optional(),
 });

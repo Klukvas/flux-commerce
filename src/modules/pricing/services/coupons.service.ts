@@ -45,14 +45,8 @@ export class CouponsService {
       this.logger.log(`Created coupon: ${coupon.code}`);
       return coupon;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new CouponError(
-          `Coupon with code "${input.code}" already exists`,
-          'INVALID',
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new CouponError(`Coupon with code "${input.code}" already exists`, 'INVALID');
       }
       throw error;
     }
@@ -84,13 +78,17 @@ export class CouponsService {
       throw new CouponError('Coupon is not active', 'INVALID');
     }
 
-    const discount = (coupon as unknown as { discount: {
-      readonly isActive: boolean;
-      readonly startsAt: Date | null;
-      readonly endsAt: Date | null;
-      readonly minimumOrderAmount: number | null;
-      readonly deletedAt: Date | null;
-    } }).discount;
+    const discount = (
+      coupon as unknown as {
+        discount: {
+          readonly isActive: boolean;
+          readonly startsAt: Date | null;
+          readonly endsAt: Date | null;
+          readonly minimumOrderAmount: number | null;
+          readonly deletedAt: Date | null;
+        };
+      }
+    ).discount;
 
     if (!discount.isActive || discount.deletedAt !== null) {
       throw new CouponError('Associated discount is not active', 'INVALID');

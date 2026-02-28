@@ -14,12 +14,7 @@ export class CartCacheService {
   }
 
   async set(token: string, cart: unknown): Promise<void> {
-    await this.redis.set(
-      `${this.PREFIX}${token}`,
-      JSON.stringify(cart),
-      'EX',
-      this.TTL,
-    );
+    await this.redis.set(`${this.PREFIX}${token}`, JSON.stringify(cart), 'EX', this.TTL);
   }
 
   async invalidate(token: string): Promise<void> {

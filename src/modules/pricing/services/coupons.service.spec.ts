@@ -99,28 +99,28 @@ describe('CouponsService', () => {
     });
 
     it('should throw CouponError on duplicate code (P2002)', async () => {
-      const prismaError = new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed',
-        { code: 'P2002', clientVersion: '5.0.0' },
-      );
+      const prismaError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '5.0.0',
+      });
       (prisma.coupon.create as jest.Mock).mockRejectedValue(prismaError);
 
-      await expect(
-        service.create({ discountId: 'discount-1', code: 'SAVE20' }),
-      ).rejects.toThrow(CouponError);
+      await expect(service.create({ discountId: 'discount-1', code: 'SAVE20' })).rejects.toThrow(
+        CouponError,
+      );
 
-      await expect(
-        service.create({ discountId: 'discount-1', code: 'SAVE20' }),
-      ).rejects.toThrow('Coupon with code "SAVE20" already exists');
+      await expect(service.create({ discountId: 'discount-1', code: 'SAVE20' })).rejects.toThrow(
+        'Coupon with code "SAVE20" already exists',
+      );
     });
 
     it('should re-throw non-P2002 errors', async () => {
       const genericError = new Error('Connection failed');
       (prisma.coupon.create as jest.Mock).mockRejectedValue(genericError);
 
-      await expect(
-        service.create({ discountId: 'discount-1', code: 'SAVE20' }),
-      ).rejects.toThrow('Connection failed');
+      await expect(service.create({ discountId: 'discount-1', code: 'SAVE20' })).rejects.toThrow(
+        'Connection failed',
+      );
     });
   });
 

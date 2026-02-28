@@ -9,13 +9,7 @@ import { CartResolver, CartItemResolver } from './resolvers/cart.resolver.js';
 
 @Module({
   imports: [PricingModule, InventoryModule, QueueModule],
-  providers: [
-    CartService,
-    CartCacheService,
-    CartCleanupProcessor,
-    CartResolver,
-    CartItemResolver,
-  ],
+  providers: [CartService, CartCacheService, CartCleanupProcessor, CartResolver, CartItemResolver],
   exports: [CartService],
 })
 export class CartModule {}

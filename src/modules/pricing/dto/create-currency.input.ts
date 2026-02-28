@@ -26,10 +26,7 @@ export const createCurrencySchema = z.object({
     .min(1, 'Name is required')
     .max(50)
     .transform((v) => v.trim()),
-  symbol: z
-    .string()
-    .min(1, 'Symbol is required')
-    .max(5),
+  symbol: z.string().min(1, 'Symbol is required').max(5),
   decimalPlaces: z
     .number()
     .int()

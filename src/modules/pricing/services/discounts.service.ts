@@ -83,8 +83,12 @@ export class DiscountsService {
         ...(input.type !== undefined && { type: input.type }),
         ...(input.value !== undefined && { value: input.value }),
         ...(input.scope !== undefined && { scope: input.scope }),
-        ...(input.minimumOrderAmount !== undefined && { minimumOrderAmount: input.minimumOrderAmount }),
-        ...(input.maximumDiscountAmount !== undefined && { maximumDiscountAmount: input.maximumDiscountAmount }),
+        ...(input.minimumOrderAmount !== undefined && {
+          minimumOrderAmount: input.minimumOrderAmount,
+        }),
+        ...(input.maximumDiscountAmount !== undefined && {
+          maximumDiscountAmount: input.maximumDiscountAmount,
+        }),
         ...(input.startsAt !== undefined && { startsAt: input.startsAt }),
         ...(input.endsAt !== undefined && { endsAt: input.endsAt }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),

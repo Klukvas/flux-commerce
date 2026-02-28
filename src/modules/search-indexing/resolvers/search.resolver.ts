@@ -5,14 +5,8 @@ import { Public } from '../../../common/decorators/public.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { QUEUE_NAMES } from '../../../common/queue/queue.constants.js';
 import { PrismaService } from '../../../common/database/prisma.service.js';
-import {
-  SearchProductsPayload,
-  ReindexProductsPayload,
-} from '../models/search-payloads.model.js';
-import {
-  SearchProductsInput,
-  searchProductsSchema,
-} from '../dto/search-products.input.js';
+import { SearchProductsPayload, ReindexProductsPayload } from '../models/search-payloads.model.js';
+import { SearchProductsInput, searchProductsSchema } from '../dto/search-products.input.js';
 import { SearchQueryService } from '../services/search-query.service.js';
 
 @Resolver()
@@ -55,10 +49,14 @@ export class SearchResolver {
       },
     });
 
-    await this.queue.add('reindex-all', {
-      entityType: 'product',
-      action: 'REINDEX_ALL',
-    }, { jobId: indexJob.id });
+    await this.queue.add(
+      'reindex-all',
+      {
+        entityType: 'product',
+        action: 'REINDEX_ALL',
+      },
+      { jobId: indexJob.id },
+    );
 
     return {
       jobId: indexJob.id,

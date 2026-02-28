@@ -22,9 +22,7 @@ export const createTaxZoneSchema = z.object({
     .min(1, 'Name is required')
     .max(100)
     .transform((v) => v.trim()),
-  countryCodes: z
-    .array(z.string().min(1))
-    .min(1, 'At least one country code is required'),
+  countryCodes: z.array(z.string().min(1)).min(1, 'At least one country code is required'),
   stateCodes: z.array(z.string()).optional(),
   postalCodePattern: z.string().optional(),
 });

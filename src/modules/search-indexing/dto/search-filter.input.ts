@@ -12,7 +12,5 @@ export class SearchFilterInput {
 
 export const searchFilterSchema = z.object({
   field: z.string().min(1, 'Filter field is required'),
-  values: z
-    .array(z.string().min(1))
-    .min(1, 'At least one filter value is required'),
+  values: z.array(z.string().min(1)).min(1, 'At least one filter value is required'),
 });

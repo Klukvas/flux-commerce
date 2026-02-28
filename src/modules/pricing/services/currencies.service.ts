@@ -54,10 +54,7 @@ export class CurrenciesService {
       this.logger.log(`Created currency: ${currency.code} (${currency.name})`);
       return currency;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new PricingError(`Currency with code "${input.code}" already exists`);
       }
       throw error;

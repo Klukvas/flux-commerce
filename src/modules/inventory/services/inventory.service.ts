@@ -104,6 +104,7 @@ export class InventoryService {
     warehouseId: string,
     quantity: number,
     expiresAt: Date,
+    checkoutId?: string,
   ): Promise<InventoryReservation> {
     return this.prisma.$transaction(async (tx) => {
       const inventoryItem = await tx.inventoryItem.findUnique({
@@ -149,6 +150,7 @@ export class InventoryService {
           quantity,
           status: 'PENDING',
           expiresAt,
+          checkoutId,
         },
       });
 

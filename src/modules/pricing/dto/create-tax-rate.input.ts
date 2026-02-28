@@ -30,10 +30,7 @@ export const createTaxRateSchema = z.object({
     .min(1, 'Name is required')
     .max(100)
     .transform((v) => v.trim()),
-  rate: z
-    .number()
-    .min(0, 'Rate must be between 0 and 1')
-    .max(1, 'Rate must be between 0 and 1'),
+  rate: z.number().min(0, 'Rate must be between 0 and 1').max(1, 'Rate must be between 0 and 1'),
   isCompound: z.boolean().optional(),
   priority: z.number().int().min(0).optional(),
 });

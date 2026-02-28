@@ -133,21 +133,21 @@ describe('WarehousesService', () => {
       const prismaError = Object.assign(new Error('Unique constraint'), { code: 'P2002' });
       (prisma.warehouse.create as jest.Mock).mockRejectedValue(prismaError);
 
-      await expect(
-        service.create({ name: 'Duplicate', code: 'MAIN' }),
-      ).rejects.toThrow(WarehouseError);
-      await expect(
-        service.create({ name: 'Duplicate', code: 'MAIN' }),
-      ).rejects.toThrow('Warehouse with code "MAIN" already exists');
+      await expect(service.create({ name: 'Duplicate', code: 'MAIN' })).rejects.toThrow(
+        WarehouseError,
+      );
+      await expect(service.create({ name: 'Duplicate', code: 'MAIN' })).rejects.toThrow(
+        'Warehouse with code "MAIN" already exists',
+      );
     });
 
     it('should rethrow unexpected errors', async () => {
       const error = new Error('Database connection lost');
       (prisma.warehouse.create as jest.Mock).mockRejectedValue(error);
 
-      await expect(
-        service.create({ name: 'Test', code: 'TST' }),
-      ).rejects.toThrow('Database connection lost');
+      await expect(service.create({ name: 'Test', code: 'TST' })).rejects.toThrow(
+        'Database connection lost',
+      );
     });
   });
 

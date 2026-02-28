@@ -659,6 +659,150 @@ async function seedInventory(variantIds: {
   console.log('Created inventory items and stock levels for all variants');
 }
 
+async function seedShippingAndPayments(): Promise<void> {
+  // Shipping zones
+  const usDomesticZone = await prisma.shippingZone
+    .create({
+      data: {
+        name: 'US Domestic',
+        countryCodes: ['US'],
+        stateCodes: [],
+        postalCodePatterns: [],
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.shippingZone.findFirst({ where: { name: 'US Domestic' } });
+      return existing!;
+    });
+
+  const internationalZone = await prisma.shippingZone
+    .create({
+      data: {
+        name: 'International',
+        countryCodes: ['CA', 'GB', 'DE', 'FR', 'AU', 'JP'],
+        stateCodes: [],
+        postalCodePatterns: [],
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.shippingZone.findFirst({ where: { name: 'International' } });
+      return existing!;
+    });
+
+  console.log('Created shipping zones: US Domestic, International');
+
+  // Shipping methods
+  const standardMethod = await prisma.shippingMethod
+    .create({
+      data: {
+        name: 'Standard Shipping',
+        description: 'Delivery in 5-7 business days',
+        carrier: 'USPS',
+        isActive: true,
+        minDeliveryDays: 5,
+        maxDeliveryDays: 7,
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.shippingMethod.findFirst({
+        where: { name: 'Standard Shipping' },
+      });
+      return existing!;
+    });
+
+  const expressMethod = await prisma.shippingMethod
+    .create({
+      data: {
+        name: 'Express Shipping',
+        description: 'Delivery in 2-3 business days',
+        carrier: 'FedEx',
+        isActive: true,
+        minDeliveryDays: 2,
+        maxDeliveryDays: 3,
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.shippingMethod.findFirst({
+        where: { name: 'Express Shipping' },
+      });
+      return existing!;
+    });
+
+  const freeShippingMethod = await prisma.shippingMethod
+    .create({
+      data: {
+        name: 'Free Shipping',
+        description: 'Free delivery in 7-10 business days on orders over $50',
+        carrier: 'USPS',
+        isActive: true,
+        minDeliveryDays: 7,
+        maxDeliveryDays: 10,
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.shippingMethod.findFirst({
+        where: { name: 'Free Shipping' },
+      });
+      return existing!;
+    });
+
+  console.log('Created shipping methods: Standard, Express, Free Shipping');
+
+  // Shipping rates
+  const ratesToCreate = [
+    {
+      shippingMethodId: standardMethod.id,
+      shippingZoneId: usDomesticZone.id,
+      price: 599, // $5.99
+      currencyCode: 'USD',
+    },
+    {
+      shippingMethodId: expressMethod.id,
+      shippingZoneId: usDomesticZone.id,
+      price: 1499, // $14.99
+      currencyCode: 'USD',
+    },
+    {
+      shippingMethodId: standardMethod.id,
+      shippingZoneId: internationalZone.id,
+      price: 1999, // $19.99
+      currencyCode: 'USD',
+    },
+    {
+      shippingMethodId: freeShippingMethod.id,
+      shippingZoneId: usDomesticZone.id,
+      minOrderAmount: 5000, // $50.00
+      price: 0,
+      currencyCode: 'USD',
+    },
+  ];
+
+  for (const rate of ratesToCreate) {
+    await prisma.shippingRate.create({ data: rate }).catch(() => {
+      // Rate might already exist
+    });
+  }
+
+  console.log('Created shipping rates (4 rates)');
+
+  // Payment provider config (Stripe)
+  await prisma.paymentProviderConfig
+    .create({
+      data: {
+        provider: 'stripe',
+        displayName: 'Stripe',
+        isActive: true,
+        configEncrypted: Buffer.from('{}'),
+        supportedCurrencies: ['USD', 'EUR', 'GBP'],
+      },
+    })
+    .catch(() => {
+      // Config might already exist
+    });
+
+  console.log('Created payment provider config: Stripe');
+}
+
 async function main(): Promise<void> {
   console.log('Seeding database...');
 
@@ -667,6 +811,7 @@ async function main(): Promise<void> {
   const variantIds = await seedCatalog(attributeIds);
   await seedPricingAndPromotions();
   await seedInventory(variantIds);
+  await seedShippingAndPayments();
 
   console.log('Seeding complete!');
 }

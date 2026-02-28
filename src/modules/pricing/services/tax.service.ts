@@ -62,10 +62,7 @@ export class TaxService {
       this.logger.log(`Created tax category: ${category.name}`);
       return category;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new PricingError(`Tax category with name "${input.name}" already exists`);
       }
       throw error;
@@ -118,13 +115,8 @@ export class TaxService {
       this.logger.log(`Created tax rate: ${rate.name} (${rate.rate})`);
       return rate;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new PricingError(
-          'A tax rate already exists for this category and zone combination',
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new PricingError('A tax rate already exists for this category and zone combination');
       }
       throw error;
     }

@@ -5,7 +5,8 @@ import { PrismaService } from '../../../common/database/prisma.service';
 describe('InventoryService', () => {
   let service: InventoryService;
   let prisma: jest.Mocked<PrismaService>;
-  let mockTx: Record<string, Record<string, jest.Mock>>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let mockTx: any;
 
   const mockInventoryItem = {
     id: 'inv-1',
@@ -324,24 +325,24 @@ describe('InventoryService', () => {
     it('should throw InventoryError when inventory item not found', async () => {
       mockTx.inventoryItem.findUnique.mockResolvedValue(null);
 
-      await expect(
-        service.reserveStock('missing-var', 'wh-1', 5, expiresAt),
-      ).rejects.toThrow(InventoryError);
-      await expect(
-        service.reserveStock('missing-var', 'wh-1', 5, expiresAt),
-      ).rejects.toThrow('Inventory item not found for variant missing-var');
+      await expect(service.reserveStock('missing-var', 'wh-1', 5, expiresAt)).rejects.toThrow(
+        InventoryError,
+      );
+      await expect(service.reserveStock('missing-var', 'wh-1', 5, expiresAt)).rejects.toThrow(
+        'Inventory item not found for variant missing-var',
+      );
     });
 
     it('should throw InventoryError when no stock level found', async () => {
       mockTx.inventoryItem.findUnique.mockResolvedValue(mockInventoryItem);
       mockTx.$queryRaw.mockResolvedValue([]);
 
-      await expect(
-        service.reserveStock('var-1', 'wh-1', 5, expiresAt),
-      ).rejects.toThrow(InventoryError);
-      await expect(
-        service.reserveStock('var-1', 'wh-1', 5, expiresAt),
-      ).rejects.toThrow('No stock level found for variant var-1 at warehouse wh-1');
+      await expect(service.reserveStock('var-1', 'wh-1', 5, expiresAt)).rejects.toThrow(
+        InventoryError,
+      );
+      await expect(service.reserveStock('var-1', 'wh-1', 5, expiresAt)).rejects.toThrow(
+        'No stock level found for variant var-1 at warehouse wh-1',
+      );
     });
 
     it('should throw InsufficientStockError when available stock is less than requested', async () => {
@@ -349,9 +350,9 @@ describe('InventoryService', () => {
       mockTx.inventoryItem.findUnique.mockResolvedValue(mockInventoryItem);
       mockTx.$queryRaw.mockResolvedValue([lowStock]);
 
-      await expect(
-        service.reserveStock('var-1', 'wh-1', 10, expiresAt),
-      ).rejects.toThrow(InsufficientStockError);
+      await expect(service.reserveStock('var-1', 'wh-1', 10, expiresAt)).rejects.toThrow(
+        InsufficientStockError,
+      );
 
       try {
         await service.reserveStock('var-1', 'wh-1', 10, expiresAt);

@@ -60,3 +60,40 @@ export class GqlCouponError extends UserError {
   @Field(() => CouponErrorReason)
   reason!: CouponErrorReason;
 }
+
+// ── Phase 4: Checkout / Order / Payment Errors ──────────────
+
+export enum CheckoutErrorReasonGql {
+  CART_EMPTY = 'CART_EMPTY',
+  INCOMPLETE_STEPS = 'INCOMPLETE_STEPS',
+  PAYMENT_FAILED = 'PAYMENT_FAILED',
+  INSUFFICIENT_STOCK = 'INSUFFICIENT_STOCK',
+  PRICE_CHANGED = 'PRICE_CHANGED',
+  SHIPPING_UNAVAILABLE = 'SHIPPING_UNAVAILABLE',
+}
+
+registerEnumType(CheckoutErrorReasonGql, { name: 'CheckoutErrorReason' });
+
+@ObjectType({ implements: () => UserError })
+export class GqlCheckoutError extends UserError {
+  declare code: string;
+
+  @Field(() => CheckoutErrorReasonGql)
+  reason!: CheckoutErrorReasonGql;
+}
+
+@ObjectType({ implements: () => UserError })
+export class GqlOrderStateError extends UserError {
+  declare code: string;
+
+  @Field(() => String)
+  currentStatus!: string;
+
+  @Field(() => [String])
+  allowedTransitions!: string[];
+}
+
+@ObjectType({ implements: () => UserError })
+export class GqlPaymentError extends UserError {
+  declare code: string;
+}

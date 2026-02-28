@@ -101,6 +101,88 @@ enum IndexJobStatus {
   FAILED
 }
 
+// ── Phase 4 Enums ──────────────────────────────────────────
+
+enum CheckoutStatus {
+  CREATED
+  ADDRESS_SET
+  SHIPPING_SELECTED
+  TOTALS_FINALIZED
+  PAYMENT_INITIATED
+  COMPLETED
+  EXPIRED
+}
+
+enum CheckoutStep {
+  EMAIL
+  SHIPPING_ADDRESS
+  SHIPPING_METHOD
+  PAYMENT
+  REVIEW
+}
+
+enum StepStatus {
+  PENDING
+  COMPLETED
+  SKIPPED
+}
+
+enum OrderStatus {
+  PLACED
+  PAYMENT_PENDING
+  PAID
+  PARTIALLY_FULFILLED
+  FULFILLED
+  COMPLETED
+  ON_HOLD
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum PaymentIntentStatus {
+  REQUIRES_PAYMENT
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum PaymentTransactionType {
+  AUTHORIZATION
+  CAPTURE
+  VOID
+  REFUND
+}
+
+enum PaymentTransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  PROCESSED
+  REJECTED
+}
+
+enum PaymentWebhookLogStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum FulfillmentStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
 // ── Auth: Customers ────────────────────────────────────────
 
 model Customer {
@@ -121,6 +203,8 @@ model Customer {
   addresses          CustomerAddress[]
   preferences        CustomerPreference?
   carts              Cart[]
+  checkouts          Checkout[]
+  orders             Order[]
 
   @@unique([email, deletedAt], name: "customer_email_unique")
   @@index([email])
@@ -325,6 +409,7 @@ model ProductVariant {
   attributeValues VariantAttributeValue[]
   inventoryItem   InventoryItem?
   cartItems       CartItem[]
+  orderItems      OrderItem[]
 
   @@unique([sku, deletedAt], name: "variant_sku_unique")
   @@index([productId])
@@ -793,10 +878,11 @@ model Cart {
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  currency Currency  @relation(fields: [currencyCode], references: [code])
-  items    CartItem[]
-  coupons  CartCoupon[]
+  customer  Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  currency  Currency   @relation(fields: [currencyCode], references: [code])
+  items     CartItem[]
+  coupons   CartCoupon[]
+  checkouts Checkout[]
 
   @@index([customerId])
   @@index([token])
@@ -862,4 +948,367 @@ model IndexJob {
 
   @@index([status])
   @@map("index_jobs")
+}
+
+// ── Phase 4: Address Snapshots ──────────────────────────────
+
+model AddressSnapshot {
+  id          String  @id @default(uuid())
+  firstName   String  @map("first_name")
+  lastName    String  @map("last_name")
+  company     String?
+  line1       String
+  line2       String?
+  city        String
+  state       String?
+  postalCode  String  @map("postal_code")
+  countryCode String  @map("country_code") @db.VarChar(2)
+  phone       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  shippingCheckouts Checkout[] @relation("CheckoutShippingAddress")
+  billingCheckouts  Checkout[] @relation("CheckoutBillingAddress")
+
+  @@map("address_snapshots")
+}
+
+model OrderAddressSnapshot {
+  id          String  @id @default(uuid())
+  firstName   String  @map("first_name")
+  lastName    String  @map("last_name")
+  company     String?
+  line1       String
+  line2       String?
+  city        String
+  state       String?
+  postalCode  String  @map("postal_code")
+  countryCode String  @map("country_code") @db.VarChar(2)
+  phone       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  shippingOrders Order[] @relation("OrderShippingAddress")
+  billingOrders  Order[] @relation("OrderBillingAddress")
+
+  @@map("order_address_snapshots")
+}
+
+// ── Phase 4: Checkout ────────────────────────────────────────
+
+model Checkout {
+  id                String         @id @default(uuid())
+  cartId            String         @map("cart_id")
+  customerId        String?        @map("customer_id")
+  email             String?
+  shippingAddressId String?        @map("shipping_address_id")
+  billingAddressId  String?        @map("billing_address_id")
+  shippingMethodId  String?        @map("shipping_method_id")
+  subtotal          Int            @default(0)
+  shippingTotal     Int            @default(0) @map("shipping_total")
+  taxTotal          Int            @default(0) @map("tax_total")
+  discountTotal     Int            @default(0) @map("discount_total")
+  grandTotal        Int            @default(0) @map("grand_total")
+  currencyCode      String         @default("USD") @map("currency_code")
+  status            CheckoutStatus @default(CREATED)
+  expiresAt         DateTime       @map("expires_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  cart            Cart              @relation(fields: [cartId], references: [id])
+  customer        Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingAddress AddressSnapshot?  @relation("CheckoutShippingAddress", fields: [shippingAddressId], references: [id])
+  billingAddress  AddressSnapshot?  @relation("CheckoutBillingAddress", fields: [billingAddressId], references: [id])
+  shippingMethod  ShippingMethod?   @relation(fields: [shippingMethodId], references: [id])
+  steps           CheckoutStepState[]
+
+  @@index([cartId])
+  @@index([customerId])
+  @@index([status, expiresAt])
+  @@map("checkouts")
+}
+
+model CheckoutStepState {
+  id          String       @id @default(uuid())
+  checkoutId  String       @map("checkout_id")
+  step        CheckoutStep
+  status      StepStatus   @default(PENDING)
+  completedAt DateTime?    @map("completed_at")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  checkout Checkout @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
+
+  @@unique([checkoutId, step])
+  @@map("checkout_step_states")
+}
+
+// ── Phase 4: Orders ──────────────────────────────────────────
+
+model Order {
+  id                 String      @id @default(uuid())
+  number             String      @unique
+  customerId         String?     @map("customer_id")
+  email              String
+  status             OrderStatus @default(PLACED)
+  shippingAddressId  String      @map("shipping_address_id")
+  billingAddressId   String      @map("billing_address_id")
+  shippingMethodName String      @map("shipping_method_name")
+  subtotal           Int
+  shippingTotal      Int         @map("shipping_total")
+  taxTotal           Int         @map("tax_total")
+  discountTotal      Int         @map("discount_total")
+  grandTotal         Int         @map("grand_total")
+  currencyCode       String      @map("currency_code")
+  notes              String?
+  metadata           Json?
+  placedAt           DateTime    @default(now()) @map("placed_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+  updatedAt          DateTime    @updatedAt @map("updated_at")
+
+  customer        Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingAddress OrderAddressSnapshot  @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
+  billingAddress  OrderAddressSnapshot  @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
+  items           OrderItem[]
+  statusHistory   OrderStatusHistory[]
+  paymentIntents  PaymentIntent[]
+  refunds         Refund[]
+  fulfillments    Fulfillment[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([placedAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String  @id @default(uuid())
+  orderId        String  @map("order_id")
+  variantId      String? @map("variant_id")
+  sku            String
+  productName    String  @map("product_name")
+  variantName    String  @map("variant_name")
+  quantity       Int
+  unitPrice      Int     @map("unit_price")
+  taxAmount      Int     @default(0) @map("tax_amount")
+  discountAmount Int     @default(0) @map("discount_amount")
+  lineTotal      Int     @map("line_total")
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant          ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  fulfillmentItems FulfillmentItem[]
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id         String      @id @default(uuid())
+  orderId    String      @map("order_id")
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus @map("to_status")
+  note       String?
+  changedBy  String?     @map("changed_by")
+  createdAt  DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_status_history")
+}
+
+// ── Phase 4: Payments ────────────────────────────────────────
+
+model PaymentProviderConfig {
+  id                  String  @id @default(uuid())
+  provider            String  @unique
+  displayName         String  @map("display_name")
+  isActive            Boolean @default(true) @map("is_active")
+  configEncrypted     Bytes   @map("config_encrypted")
+  supportedCurrencies String[] @map("supported_currencies")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("payment_provider_configs")
+}
+
+model PaymentIntent {
+  id           String              @id @default(uuid())
+  orderId      String              @map("order_id")
+  provider     String
+  externalId   String?             @map("external_id")
+  status       PaymentIntentStatus @default(REQUIRES_PAYMENT)
+  amount       Int
+  currencyCode String              @map("currency_code")
+  clientSecret String?             @map("client_secret")
+  metadata     Json?
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  transactions PaymentTransaction[]
+  webhookLogs  PaymentWebhookLog[]
+
+  @@index([orderId])
+  @@index([externalId])
+  @@map("payment_intents")
+}
+
+model PaymentTransaction {
+  id              String                   @id @default(uuid())
+  paymentIntentId String                   @map("payment_intent_id")
+  type            PaymentTransactionType
+  status          PaymentTransactionStatus @default(PENDING)
+  amount          Int
+  currencyCode    String                   @map("currency_code")
+  externalId      String?                  @map("external_id")
+  rawResponse     Json?                    @map("raw_response")
+  errorMessage    String?                  @map("error_message")
+  createdAt       DateTime                 @default(now()) @map("created_at")
+
+  paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
+  refunds       Refund[]
+
+  @@index([paymentIntentId])
+  @@map("payment_transactions")
+}
+
+model Refund {
+  id                   String       @id @default(uuid())
+  orderId              String       @map("order_id")
+  paymentTransactionId String?      @map("payment_transaction_id")
+  amount               Int
+  currencyCode         String       @map("currency_code")
+  reason               String?
+  status               RefundStatus @default(PENDING)
+  processedAt          DateTime?    @map("processed_at")
+  createdAt            DateTime     @default(now()) @map("created_at")
+  updatedAt            DateTime     @updatedAt @map("updated_at")
+
+  order              Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@map("refunds")
+}
+
+model PaymentWebhookLog {
+  id              String                  @id @default(uuid())
+  provider        String
+  providerEventId String                  @unique @map("provider_event_id")
+  eventType       String                  @map("event_type")
+  payload         Json
+  status          PaymentWebhookLogStatus @default(RECEIVED)
+  paymentIntentId String?                 @map("payment_intent_id")
+  errorMessage    String?                 @map("error_message")
+  processedAt     DateTime?               @map("processed_at")
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  paymentIntent PaymentIntent? @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
+
+  @@index([provider, providerEventId])
+  @@map("payment_webhook_log")
+}
+
+model IdempotencyKey {
+  id             String    @id @default(uuid())
+  key            String    @unique
+  method         String
+  requestHash    String    @map("request_hash")
+  responseStatus Int?      @map("response_status")
+  responseBody   Json?     @map("response_body")
+  userId         String?   @map("user_id")
+  expiresAt      DateTime  @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+// ── Phase 4: Shipping ────────────────────────────────────────
+
+model ShippingZone {
+  id                 String   @id @default(uuid())
+  name               String
+  countryCodes       String[] @map("country_codes")
+  stateCodes         String[] @map("state_codes")
+  postalCodePatterns String[] @map("postal_code_patterns")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  rates ShippingRate[]
+
+  @@map("shipping_zones")
+}
+
+model ShippingMethod {
+  id              String   @id @default(uuid())
+  name            String
+  description     String?
+  carrier         String?
+  isActive        Boolean  @default(true) @map("is_active")
+  minDeliveryDays Int?     @map("min_delivery_days")
+  maxDeliveryDays Int?     @map("max_delivery_days")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  rates        ShippingRate[]
+  checkouts    Checkout[]
+  fulfillments Fulfillment[]
+
+  @@map("shipping_methods")
+}
+
+model ShippingRate {
+  id               String  @id @default(uuid())
+  shippingMethodId String  @map("shipping_method_id")
+  shippingZoneId   String  @map("shipping_zone_id")
+  minOrderAmount   Int?    @map("min_order_amount")
+  maxOrderAmount   Int?    @map("max_order_amount")
+  price            Int
+  currencyCode     String  @map("currency_code")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  shippingMethod ShippingMethod @relation(fields: [shippingMethodId], references: [id], onDelete: Cascade)
+  shippingZone   ShippingZone   @relation(fields: [shippingZoneId], references: [id], onDelete: Cascade)
+
+  @@index([shippingMethodId])
+  @@index([shippingZoneId])
+  @@map("shipping_rates")
+}
+
+model Fulfillment {
+  id               String            @id @default(uuid())
+  orderId          String            @map("order_id")
+  status           FulfillmentStatus @default(PENDING)
+  warehouseId      String?           @map("warehouse_id")
+  shippingMethodId String?           @map("shipping_method_id")
+  trackingNumber   String?           @map("tracking_number")
+  trackingUrl      String?           @map("tracking_url")
+  shippedAt        DateTime?         @map("shipped_at")
+  deliveredAt      DateTime?         @map("delivered_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  order          Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shippingMethod ShippingMethod?  @relation(fields: [shippingMethodId], references: [id], onDelete: SetNull)
+  items          FulfillmentItem[]
+
+  @@index([orderId])
+  @@map("fulfillments")
+}
+
+model FulfillmentItem {
+  id            String @id @default(uuid())
+  fulfillmentId String @map("fulfillment_id")
+  orderItemId   String @map("order_item_id")
+  quantity      Int
+
+  fulfillment Fulfillment @relation(fields: [fulfillmentId], references: [id], onDelete: Cascade)
+  orderItem   OrderItem   @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@unique([fulfillmentId, orderItemId])
+  @@map("fulfillment_items")
 }

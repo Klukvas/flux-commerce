@@ -355,8 +355,22 @@ describe('TaxService', () => {
     it('should calculate tax with multiple non-compound rates', async () => {
       (prisma.taxZone.findMany as jest.Mock).mockResolvedValue([mockTaxZone]);
       (prisma.taxRate.findMany as jest.Mock).mockResolvedValue([
-        { ...mockTaxRate, id: 'tr-1', name: 'State Tax', rate: 0.06, isCompound: false, priority: 0 },
-        { ...mockTaxRate, id: 'tr-2', name: 'City Tax', rate: 0.02, isCompound: false, priority: 1 },
+        {
+          ...mockTaxRate,
+          id: 'tr-1',
+          name: 'State Tax',
+          rate: 0.06,
+          isCompound: false,
+          priority: 0,
+        },
+        {
+          ...mockTaxRate,
+          id: 'tr-2',
+          name: 'City Tax',
+          rate: 0.02,
+          isCompound: false,
+          priority: 1,
+        },
       ]);
 
       const result = await service.calculateTax('tc-1', 'US', undefined, 10000);

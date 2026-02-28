@@ -67,12 +67,7 @@ describe('CartCacheService', () => {
       (redis.set as jest.Mock).mockResolvedValue('OK');
 
       await service.set('another-token', { id: 'cart-2' });
-      expect(redis.set).toHaveBeenCalledWith(
-        'cart:another-token',
-        expect.any(String),
-        'EX',
-        1800,
-      );
+      expect(redis.set).toHaveBeenCalledWith('cart:another-token', expect.any(String), 'EX', 1800);
     });
   });
 

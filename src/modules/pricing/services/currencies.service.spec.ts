@@ -90,10 +90,10 @@ describe('CurrenciesService', () => {
     });
 
     it('should throw PricingError on duplicate code (P2002)', async () => {
-      const prismaError = new Prisma.PrismaClientKnownRequestError(
-        'Unique constraint failed',
-        { code: 'P2002', clientVersion: '5.0.0' },
-      );
+      const prismaError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '5.0.0',
+      });
       (prisma.currency.create as jest.Mock).mockRejectedValue(prismaError);
 
       await expect(

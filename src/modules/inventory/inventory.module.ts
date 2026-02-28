@@ -7,12 +7,7 @@ import { InventoryResolver } from './resolvers/inventory.resolver.js';
 
 @Module({
   imports: [QueueModule],
-  providers: [
-    WarehousesService,
-    InventoryService,
-    ReservationCleanupProcessor,
-    InventoryResolver,
-  ],
+  providers: [WarehousesService, InventoryService, ReservationCleanupProcessor, InventoryResolver],
   exports: [InventoryService],
 })
 export class InventoryModule {}
