@@ -73,10 +73,35 @@ describe('ContentPagesService', () => {
         }),
       );
     });
+
+    it('should not include status in where clause when undefined', async () => {
+      (prisma.contentPage.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.contentPage.count as jest.Mock).mockResolvedValue(0);
+
+      await service.findAll(undefined, 1, 20);
+      expect(prisma.contentPage.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { deletedAt: null },
+        }),
+      );
+    });
+
+    it('should correctly calculate skip offset for pagination', async () => {
+      (prisma.contentPage.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.contentPage.count as jest.Mock).mockResolvedValue(0);
+
+      await service.findAll(undefined, 3, 10);
+      expect(prisma.contentPage.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skip: 20,
+          take: 10,
+        }),
+      );
+    });
   });
 
   describe('create', () => {
-    it('should create a content page', async () => {
+    it('should create a content page with default status DRAFT', async () => {
       (prisma.contentPage.create as jest.Mock).mockResolvedValue(mockPage);
 
       const result = await service.create({
@@ -86,7 +111,134 @@ describe('ContentPagesService', () => {
       });
 
       expect(result).toEqual(mockPage);
-      expect(prisma.contentPage.create).toHaveBeenCalled();
+      expect(prisma.contentPage.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          status: 'DRAFT',
+        }),
+      });
+    });
+
+    it('should create a content page with explicit status', async () => {
+      (prisma.contentPage.create as jest.Mock).mockResolvedValue(mockPage);
+
+      await service.create({
+        slug: 'about-us',
+        title: 'About Us',
+        body: '<p>Content</p>',
+        status: 'PUBLISHED',
+      });
+
+      expect(prisma.contentPage.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          status: 'PUBLISHED',
+        }),
+      });
+    });
+
+    it('should pass seoTitle and seoDescription when provided', async () => {
+      (prisma.contentPage.create as jest.Mock).mockResolvedValue(mockPage);
+
+      await service.create({
+        slug: 'about-us',
+        title: 'About Us',
+        body: '<p>Content</p>',
+        seoTitle: 'SEO Title',
+        seoDescription: 'SEO Desc',
+      });
+
+      expect(prisma.contentPage.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          seoTitle: 'SEO Title',
+          seoDescription: 'SEO Desc',
+        }),
+      });
+    });
+  });
+
+  describe('update', () => {
+    it('should return null when page does not exist', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.update('missing-id', { title: 'New Title' });
+
+      expect(result).toBeNull();
+      expect(prisma.contentPage.update).not.toHaveBeenCalled();
+    });
+
+    it('should update only title when only title provided', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(mockPage);
+      (prisma.contentPage.update as jest.Mock).mockResolvedValue({
+        ...mockPage,
+        title: 'New Title',
+      });
+
+      const result = await service.update('page-1', { title: 'New Title' });
+
+      expect(prisma.contentPage.update).toHaveBeenCalledWith({
+        where: { id: 'page-1' },
+        data: { title: 'New Title' },
+      });
+      expect(result!.title).toBe('New Title');
+    });
+
+    it('should update body when provided', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(mockPage);
+      (prisma.contentPage.update as jest.Mock).mockResolvedValue({
+        ...mockPage,
+        body: '<p>Updated</p>',
+      });
+
+      await service.update('page-1', { body: '<p>Updated</p>' });
+
+      expect(prisma.contentPage.update).toHaveBeenCalledWith({
+        where: { id: 'page-1' },
+        data: { body: '<p>Updated</p>' },
+      });
+    });
+
+    it('should update status when provided', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(mockPage);
+      (prisma.contentPage.update as jest.Mock).mockResolvedValue({
+        ...mockPage,
+        status: 'DRAFT',
+      });
+
+      await service.update('page-1', { status: 'DRAFT' });
+
+      expect(prisma.contentPage.update).toHaveBeenCalledWith({
+        where: { id: 'page-1' },
+        data: { status: 'DRAFT' },
+      });
+    });
+
+    it('should update seoTitle and seoDescription when provided', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(mockPage);
+      (prisma.contentPage.update as jest.Mock).mockResolvedValue(mockPage);
+
+      await service.update('page-1', {
+        seoTitle: 'New SEO',
+        seoDescription: 'New Desc',
+      });
+
+      expect(prisma.contentPage.update).toHaveBeenCalledWith({
+        where: { id: 'page-1' },
+        data: {
+          seoTitle: 'New SEO',
+          seoDescription: 'New Desc',
+        },
+      });
+    });
+
+    it('should not include fields that are undefined', async () => {
+      (prisma.contentPage.findFirst as jest.Mock).mockResolvedValue(mockPage);
+      (prisma.contentPage.update as jest.Mock).mockResolvedValue(mockPage);
+
+      await service.update('page-1', {});
+
+      expect(prisma.contentPage.update).toHaveBeenCalledWith({
+        where: { id: 'page-1' },
+        data: {},
+      });
     });
   });
 

@@ -136,5 +136,90 @@ describe('SettingsService', () => {
         orderBy: { key: 'asc' },
       });
     });
+
+    it('should clamp limit to maximum of 100', async () => {
+      (prisma.storeSettings.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.getByGroup('store', 200);
+
+      expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        where: { group: 'store' },
+        take: 100,
+        orderBy: { key: 'asc' },
+      });
+    });
+
+    it('should use custom limit when below 100', async () => {
+      (prisma.storeSettings.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.getByGroup('store', 50);
+
+      expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        where: { group: 'store' },
+        take: 50,
+        orderBy: { key: 'asc' },
+      });
+    });
+  });
+
+  describe('getAll', () => {
+    it('should return all settings with default limit', async () => {
+      (prisma.storeSettings.findMany as jest.Mock).mockResolvedValue([mockSetting]);
+
+      const result = await service.getAll();
+
+      expect(result).toEqual([mockSetting]);
+      expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        take: 100,
+        orderBy: { key: 'asc' },
+      });
+    });
+
+    it('should clamp limit to maximum of 100', async () => {
+      (prisma.storeSettings.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.getAll(200);
+
+      expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        take: 100,
+        orderBy: { key: 'asc' },
+      });
+    });
+
+    it('should use custom limit when below 100', async () => {
+      (prisma.storeSettings.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.getAll(25);
+
+      expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        take: 25,
+        orderBy: { key: 'asc' },
+      });
+    });
+  });
+
+  describe('set', () => {
+    it('should use default group and isPublic when not provided', async () => {
+      (prisma.storeSettings.upsert as jest.Mock).mockResolvedValue(mockSetting);
+
+      await service.set('store.name', 'Value');
+
+      expect(prisma.storeSettings.upsert).toHaveBeenCalledWith({
+        where: { key: 'store.name' },
+        create: { key: 'store.name', value: 'Value', group: 'general', isPublic: false },
+        update: { value: 'Value', group: 'general', isPublic: false },
+      });
+    });
+  });
+
+  describe('get - not cached, not in DB', () => {
+    it('should not cache when setting is not found in DB', async () => {
+      redis.get.mockResolvedValue(null);
+      (prisma.storeSettings.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await service.get('missing.key');
+
+      expect(redis.set).not.toHaveBeenCalled();
+    });
   });
 });

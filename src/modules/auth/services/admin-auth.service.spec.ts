@@ -127,4 +127,86 @@ describe('AdminAuthService', () => {
       expect(tokenService.revokeAdminSession).toHaveBeenCalledWith('hashed-refresh-token');
     });
   });
+
+  describe('refreshToken', () => {
+    it('should return new token pair when rotation succeeds and admin is active', async () => {
+      const rotatedSession = { id: 'session-2', adminUserId: 'admin-1' };
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(rotatedSession as any);
+      (prisma.adminUser.findUnique as jest.Mock).mockResolvedValue(mockAdmin);
+      tokenService.generateRefreshToken.mockReturnValue('new-refresh-token');
+      tokenService.signAccessToken.mockReturnValue('new-access-token');
+
+      const result = await service.refreshToken('old-refresh-token', 'Chrome', '127.0.0.1');
+
+      expect(result).not.toBeNull();
+      expect(result!.accessToken).toBe('new-access-token');
+      expect(result!.refreshToken).toBe('new-refresh-token');
+      expect(tokenService.hashRefreshToken).toHaveBeenCalledWith('old-refresh-token');
+      expect(tokenService.rotateAdminRefreshToken).toHaveBeenCalledWith(
+        'hashed-refresh-token',
+        'new-refresh-token',
+        'Chrome',
+        '127.0.0.1',
+      );
+      expect(tokenService.signAccessToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sub: 'admin-1',
+          type: 'admin',
+          roles: ['superadmin'],
+          permissions: ['catalog:read', 'catalog:write'],
+        }),
+      );
+    });
+
+    it('should return null when rotation returns null (invalid or expired session)', async () => {
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(null);
+
+      const result = await service.refreshToken('invalid-token', null, null);
+
+      expect(result).toBeNull();
+      expect(prisma.adminUser.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('should return null and revoke all sessions when admin is not found', async () => {
+      const rotatedSession = { id: 'session-2', adminUserId: 'admin-1' };
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(rotatedSession as any);
+      (prisma.adminUser.findUnique as jest.Mock).mockResolvedValue(null);
+      tokenService.revokeAllAdminSessions = jest.fn().mockResolvedValue(undefined);
+
+      const result = await service.refreshToken('refresh-token', null, null);
+
+      expect(result).toBeNull();
+      expect(tokenService.revokeAllAdminSessions).toHaveBeenCalledWith('admin-1');
+    });
+
+    it('should return null and revoke all sessions when admin is not ACTIVE', async () => {
+      const rotatedSession = { id: 'session-2', adminUserId: 'admin-1' };
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(rotatedSession as any);
+      (prisma.adminUser.findUnique as jest.Mock).mockResolvedValue({
+        ...mockAdmin,
+        status: 'DISABLED',
+      });
+      tokenService.revokeAllAdminSessions = jest.fn().mockResolvedValue(undefined);
+
+      const result = await service.refreshToken('refresh-token', null, null);
+
+      expect(result).toBeNull();
+      expect(tokenService.revokeAllAdminSessions).toHaveBeenCalledWith('admin-1');
+    });
+
+    it('should return null and revoke all sessions when admin is soft-deleted', async () => {
+      const rotatedSession = { id: 'session-2', adminUserId: 'admin-1' };
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(rotatedSession as any);
+      (prisma.adminUser.findUnique as jest.Mock).mockResolvedValue({
+        ...mockAdmin,
+        deletedAt: new Date(),
+      });
+      tokenService.revokeAllAdminSessions = jest.fn().mockResolvedValue(undefined);
+
+      const result = await service.refreshToken('refresh-token', null, null);
+
+      expect(result).toBeNull();
+      expect(tokenService.revokeAllAdminSessions).toHaveBeenCalledWith('admin-1');
+    });
+  });
 });

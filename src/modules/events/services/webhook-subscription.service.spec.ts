@@ -105,13 +105,161 @@ describe('WebhookSubscriptionService', () => {
     });
   });
 
+  describe('create with headers', () => {
+    it('should pass headers when provided', async () => {
+      (prisma.webhookSubscription.create as jest.Mock).mockResolvedValue(mockSubscription);
+
+      await service.create({
+        url: 'https://example.com/webhook',
+        eventTypes: ['order.placed'],
+        headers: { 'X-Custom': 'value' },
+      });
+
+      expect(prisma.webhookSubscription.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          headers: { 'X-Custom': 'value' },
+        }),
+      });
+    });
+  });
+
+  describe('update', () => {
+    it('should update only provided fields', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue({
+        ...mockSubscription,
+        url: 'https://new-url.com/hook',
+      });
+
+      const result = await service.update('sub-1', {
+        url: 'https://new-url.com/hook',
+      });
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: { url: 'https://new-url.com/hook' },
+      });
+      expect(result.url).toBe('https://new-url.com/hook');
+    });
+
+    it('should update eventTypes when provided', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue(mockSubscription);
+
+      await service.update('sub-1', {
+        eventTypes: ['order.placed', 'order.cancelled'],
+      });
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: { eventTypes: ['order.placed', 'order.cancelled'] },
+      });
+    });
+
+    it('should update description when provided', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue(mockSubscription);
+
+      await service.update('sub-1', {
+        description: 'Updated description',
+      });
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: { description: 'Updated description' },
+      });
+    });
+
+    it('should update headers when provided', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue(mockSubscription);
+
+      await service.update('sub-1', {
+        headers: { 'X-New-Header': 'val' },
+      });
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: { headers: { 'X-New-Header': 'val' } },
+      });
+    });
+
+    it('should update isActive when provided', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue({
+        ...mockSubscription,
+        isActive: false,
+      });
+
+      await service.update('sub-1', {
+        isActive: false,
+      });
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: { isActive: false },
+      });
+    });
+
+    it('should not include fields that are undefined', async () => {
+      (prisma.webhookSubscription.update as jest.Mock).mockResolvedValue(mockSubscription);
+
+      await service.update('sub-1', {});
+
+      expect(prisma.webhookSubscription.update).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+        data: {},
+      });
+    });
+  });
+
+  describe('delete', () => {
+    it('should delete subscription by id', async () => {
+      (prisma.webhookSubscription.delete as jest.Mock).mockResolvedValue(mockSubscription);
+
+      const result = await service.delete('sub-1');
+
+      expect(prisma.webhookSubscription.delete).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+      });
+      expect(result).toEqual(mockSubscription);
+    });
+  });
+
+  describe('findById', () => {
+    it('should return subscription when found', async () => {
+      (prisma.webhookSubscription.findUnique as jest.Mock).mockResolvedValue(mockSubscription);
+
+      const result = await service.findById('sub-1');
+
+      expect(prisma.webhookSubscription.findUnique).toHaveBeenCalledWith({
+        where: { id: 'sub-1' },
+      });
+      expect(result).toEqual(mockSubscription);
+    });
+
+    it('should return null when not found', async () => {
+      (prisma.webhookSubscription.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.findById('missing-id');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return all subscriptions ordered by createdAt desc', async () => {
+      (prisma.webhookSubscription.findMany as jest.Mock).mockResolvedValue([mockSubscription]);
+
+      const result = await service.findAll();
+
+      expect(prisma.webhookSubscription.findMany).toHaveBeenCalledWith({
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(result).toEqual([mockSubscription]);
+    });
+  });
+
   describe('decryptSecret', () => {
     it('should decrypt the stored secret', () => {
       const result = service.decryptSecret(mockSubscription as any);
 
-      expect(crypto.decrypt).toHaveBeenCalledWith(
-        Buffer.from(mockSubscription.secretEncrypted),
-      );
+      expect(crypto.decrypt).toHaveBeenCalledWith(Buffer.from(mockSubscription.secretEncrypted));
       expect(result).toBe('decrypted-plain-secret');
     });
   });

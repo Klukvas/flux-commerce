@@ -79,12 +79,7 @@ describe('WebhookDeliveryService', () => {
       add: jest.fn(),
     };
 
-    service = new WebhookDeliveryService(
-      prisma,
-      config,
-      subscriptionService,
-      webhookQueue as any,
-    );
+    service = new WebhookDeliveryService(prisma, config, subscriptionService, webhookQueue as any);
   });
 
   describe('sign', () => {
@@ -95,9 +90,7 @@ describe('WebhookDeliveryService', () => {
 
       const result = service.sign(timestamp, body, secret);
 
-      const expected = createHmac('sha256', secret)
-        .update(`${timestamp}.${body}`)
-        .digest('hex');
+      const expected = createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
 
       expect(result).toBe(`sha256=${expected}`);
     });
@@ -175,6 +168,197 @@ describe('WebhookDeliveryService', () => {
 
       expect(prisma.webhookDelivery.create).not.toHaveBeenCalled();
       expect(webhookQueue.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deliver', () => {
+    const deliveryWithSubscription = {
+      ...mockDelivery,
+      requestBody: { test: 'data' },
+      webhookSubscription: mockSubscription,
+    };
+
+    beforeEach(() => {
+      (subscriptionService.decryptSecret as jest.Mock).mockReturnValue('plain-secret');
+    });
+
+    it('should return early when delivery is not found', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await service.deliver('missing-id');
+
+      expect(prisma.webhookDelivery.update).not.toHaveBeenCalled();
+    });
+
+    it('should send webhook and mark as SUCCEEDED on 200 response', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithSubscription);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      const mockResponse = {
+        ok: true,
+        status: 200,
+        text: jest.fn().mockResolvedValue('OK'),
+      };
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as unknown as Response);
+
+      await service.deliver('del-1');
+
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: { status: 'SENDING', attempts: { increment: 1 } },
+      });
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: {
+          status: 'SUCCEEDED',
+          httpStatusCode: 200,
+          responseBody: 'OK',
+        },
+      });
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+
+    it('should merge custom headers from subscription', async () => {
+      const subWithHeaders = {
+        ...mockSubscription,
+        headers: { 'X-Custom': 'value' },
+      };
+      const deliveryWithHeaders = {
+        ...mockDelivery,
+        requestBody: { test: 'data' },
+        webhookSubscription: subWithHeaders,
+      };
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithHeaders);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      const mockResponse = {
+        ok: true,
+        status: 200,
+        text: jest.fn().mockResolvedValue('OK'),
+      };
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as unknown as Response);
+
+      await service.deliver('del-1');
+
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        subWithHeaders.url,
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-Custom': 'value' }),
+        }),
+      );
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+
+    it('should mark as FAILED and re-throw on non-ok response', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithSubscription);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      const mockResponse = {
+        ok: false,
+        status: 500,
+        text: jest.fn().mockResolvedValue('Internal Server Error'),
+      };
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as unknown as Response);
+
+      await expect(service.deliver('del-1')).rejects.toThrow('HTTP 500');
+
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: {
+          status: 'FAILED',
+          lastError: expect.stringContaining('HTTP 500'),
+        },
+      });
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+
+    it('should mark as FAILED and re-throw on fetch error', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithSubscription);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Network error'));
+
+      await expect(service.deliver('del-1')).rejects.toThrow('Network error');
+
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: {
+          status: 'FAILED',
+          lastError: 'Network error',
+        },
+      });
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+
+    it('should handle non-Error thrown objects in catch block', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithSubscription);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      jest.spyOn(globalThis, 'fetch').mockRejectedValue('string error');
+
+      await expect(service.deliver('del-1')).rejects.toBe('string error');
+
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: {
+          status: 'FAILED',
+          lastError: 'string error',
+        },
+      });
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+
+    it('should handle response.text() failure gracefully', async () => {
+      (prisma.webhookDelivery.findUnique as jest.Mock).mockResolvedValue(deliveryWithSubscription);
+      (prisma.webhookDelivery.update as jest.Mock).mockResolvedValue({});
+
+      const mockResponse = {
+        ok: true,
+        status: 200,
+        text: jest.fn().mockRejectedValue(new Error('text parse failure')),
+      };
+      jest.spyOn(globalThis, 'fetch').mockResolvedValue(mockResponse as unknown as Response);
+
+      await service.deliver('del-1');
+
+      expect(prisma.webhookDelivery.update).toHaveBeenCalledWith({
+        where: { id: 'del-1' },
+        data: {
+          status: 'SUCCEEDED',
+          httpStatusCode: 200,
+          responseBody: '',
+        },
+      });
+
+      (globalThis.fetch as jest.Mock).mockRestore();
+    });
+  });
+
+  describe('findBySubscriptionId', () => {
+    it('should return deliveries for a subscription ordered by createdAt desc', async () => {
+      (prisma.webhookDelivery.findMany as jest.Mock).mockResolvedValue([mockDelivery]);
+
+      const result = await service.findBySubscriptionId('sub-1');
+
+      expect(prisma.webhookDelivery.findMany).toHaveBeenCalledWith({
+        where: { webhookSubscriptionId: 'sub-1' },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+      });
+      expect(result).toEqual([mockDelivery]);
+    });
+
+    it('should return empty array when no deliveries exist', async () => {
+      (prisma.webhookDelivery.findMany as jest.Mock).mockResolvedValue([]);
+
+      const result = await service.findBySubscriptionId('sub-1');
+
+      expect(result).toEqual([]);
     });
   });
 });

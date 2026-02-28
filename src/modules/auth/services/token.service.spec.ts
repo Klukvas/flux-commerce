@@ -146,4 +146,207 @@ describe('TokenService', () => {
       });
     });
   });
+
+  describe('getRefreshExpirationMs', () => {
+    it('should return the parsed refresh expiration in milliseconds', () => {
+      // Config returns '7d', which should be 7 * 86_400_000
+      const result = service.getRefreshExpirationMs();
+      expect(result).toBe(7 * 86_400_000);
+    });
+  });
+
+  describe('createAdminSession', () => {
+    it('should store hashed token in DB for admin session', async () => {
+      const mockSession = { id: 'session-a1', adminUserId: 'admin-1' };
+      (prisma.adminSession.create as jest.Mock).mockResolvedValue(mockSession);
+
+      const result = await service.createAdminSession(
+        'admin-1',
+        'raw-token',
+        'Firefox',
+        '10.0.0.1',
+      );
+      expect(result).toEqual(mockSession);
+
+      const call = (prisma.adminSession.create as jest.Mock).mock.calls[0][0];
+      expect(call.data.adminUserId).toBe('admin-1');
+      expect(call.data.refreshToken).not.toBe('raw-token');
+      expect(call.data.refreshToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(call.data.deviceInfo).toBe('Firefox');
+      expect(call.data.ipAddress).toBe('10.0.0.1');
+      expect(call.data.expiresAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('rotateCustomerRefreshToken', () => {
+    const validSession = {
+      id: 'session-1',
+      customerId: 'cust-1',
+      refreshToken: 'old-hash',
+      expiresAt: new Date(Date.now() + 3_600_000),
+      revokedAt: null,
+    };
+
+    it('should rotate token: revoke old and create new in a transaction', async () => {
+      (prisma.customerSession.findUnique as jest.Mock).mockResolvedValue(validSession);
+
+      const newSession = { id: 'session-2', customerId: 'cust-1' };
+      (prisma as any).$transaction = jest.fn().mockResolvedValue([{}, newSession]);
+
+      const result = await service.rotateCustomerRefreshToken(
+        'old-hash',
+        'new-raw-token',
+        'Chrome',
+        '127.0.0.1',
+      );
+
+      expect(result).toEqual(newSession);
+      expect((prisma as any).$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('should return null when session is not found', async () => {
+      (prisma.customerSession.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.rotateCustomerRefreshToken(
+        'nonexistent-hash',
+        'new-token',
+        null,
+        null,
+      );
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when session is expired', async () => {
+      const expiredSession = {
+        ...validSession,
+        expiresAt: new Date(Date.now() - 1000),
+      };
+      (prisma.customerSession.findUnique as jest.Mock).mockResolvedValue(expiredSession);
+
+      const result = await service.rotateCustomerRefreshToken('old-hash', 'new-token', null, null);
+
+      expect(result).toBeNull();
+    });
+
+    it('should detect reuse of revoked token and revoke all sessions', async () => {
+      const revokedSession = {
+        ...validSession,
+        revokedAt: new Date(),
+      };
+      (prisma.customerSession.findUnique as jest.Mock).mockResolvedValue(revokedSession);
+      (prisma.customerSession.updateMany as jest.Mock).mockResolvedValue({ count: 3 });
+
+      const result = await service.rotateCustomerRefreshToken('old-hash', 'new-token', null, null);
+
+      expect(result).toBeNull();
+      expect(prisma.customerSession.updateMany).toHaveBeenCalledWith({
+        where: { customerId: 'cust-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('rotateAdminRefreshToken', () => {
+    const validSession = {
+      id: 'admin-session-1',
+      adminUserId: 'admin-1',
+      refreshToken: 'old-hash',
+      expiresAt: new Date(Date.now() + 3_600_000),
+      revokedAt: null,
+    };
+
+    it('should rotate admin token: revoke old and create new in a transaction', async () => {
+      (prisma.adminSession.findUnique as jest.Mock).mockResolvedValue(validSession);
+
+      const newSession = { id: 'admin-session-2', adminUserId: 'admin-1' };
+      (prisma as any).$transaction = jest.fn().mockResolvedValue([{}, newSession]);
+
+      const result = await service.rotateAdminRefreshToken(
+        'old-hash',
+        'new-raw-token',
+        'Firefox',
+        '10.0.0.1',
+      );
+
+      expect(result).toEqual(newSession);
+      expect((prisma as any).$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('should return null when admin session is not found', async () => {
+      (prisma.adminSession.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.rotateAdminRefreshToken('nonexistent', 'new-token', null, null);
+
+      expect(result).toBeNull();
+    });
+
+    it('should return null when admin session is expired', async () => {
+      const expiredSession = {
+        ...validSession,
+        expiresAt: new Date(Date.now() - 1000),
+      };
+      (prisma.adminSession.findUnique as jest.Mock).mockResolvedValue(expiredSession);
+
+      const result = await service.rotateAdminRefreshToken('old-hash', 'new-token', null, null);
+
+      expect(result).toBeNull();
+    });
+
+    it('should detect reuse of revoked admin token and revoke all sessions', async () => {
+      const revokedSession = {
+        ...validSession,
+        revokedAt: new Date(),
+      };
+      (prisma.adminSession.findUnique as jest.Mock).mockResolvedValue(revokedSession);
+      (prisma.adminSession.updateMany as jest.Mock).mockResolvedValue({ count: 2 });
+
+      const result = await service.rotateAdminRefreshToken('old-hash', 'new-token', null, null);
+
+      expect(result).toBeNull();
+      expect(prisma.adminSession.updateMany).toHaveBeenCalledWith({
+        where: { adminUserId: 'admin-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('revokeCustomerSession', () => {
+    it('should revoke a single customer session by token hash', async () => {
+      (prisma.customerSession.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+      await service.revokeCustomerSession('token-hash-123');
+
+      expect(prisma.customerSession.updateMany).toHaveBeenCalledWith({
+        where: { refreshToken: 'token-hash-123', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('revokeAdminSession', () => {
+    it('should revoke a single admin session by token hash', async () => {
+      (prisma.adminSession.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+      await service.revokeAdminSession('admin-token-hash');
+
+      expect(prisma.adminSession.updateMany).toHaveBeenCalledWith({
+        where: { refreshToken: 'admin-token-hash', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
+
+  describe('revokeAllAdminSessions', () => {
+    it('should revoke all active admin sessions', async () => {
+      (prisma.adminSession.updateMany as jest.Mock).mockResolvedValue({ count: 3 });
+
+      await service.revokeAllAdminSessions('admin-1');
+
+      expect(prisma.adminSession.updateMany).toHaveBeenCalledWith({
+        where: { adminUserId: 'admin-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date) },
+      });
+    });
+  });
 });

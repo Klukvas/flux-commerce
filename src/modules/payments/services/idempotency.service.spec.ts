@@ -107,6 +107,17 @@ describe('IdempotencyService', () => {
       expect(prisma.idempotencyKey.create).toHaveBeenCalled();
     });
 
+    it('should re-throw non-P2002 Prisma errors', async () => {
+      const genericError = new Error('Connection lost');
+      (prisma.idempotencyKey.create as jest.Mock).mockRejectedValue(genericError);
+
+      await expect(
+        service.checkOrCreate('req-key-abc', 'POST /orders', 'hash-abc'),
+      ).rejects.toThrow('Connection lost');
+
+      expect(prisma.idempotencyKey.findUniqueOrThrow).not.toHaveBeenCalled();
+    });
+
     it('should create a key without userId when userId is omitted', async () => {
       (prisma.idempotencyKey.create as jest.Mock).mockResolvedValue({
         ...mockKey,

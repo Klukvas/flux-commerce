@@ -113,10 +113,7 @@ describe('OutboxProcessor', () => {
 
     it('should handle per-event failure by marking failed and continuing batch', async () => {
       const event2 = { ...mockOutboxEvent, id: 'outbox-2', eventType: 'payment.captured' };
-      (outboxService.claimPendingBatch as jest.Mock).mockResolvedValue([
-        mockOutboxEvent,
-        event2,
-      ]);
+      (outboxService.claimPendingBatch as jest.Mock).mockResolvedValue([mockOutboxEvent, event2]);
 
       // First event fails during fanOut
       (webhookDeliveryService.fanOut as jest.Mock)
@@ -134,6 +131,18 @@ describe('OutboxProcessor', () => {
       // Second event should be processed normally
       expect(webhookDeliveryService.fanOut).toHaveBeenCalledWith(event2);
       expect(outboxService.markPublished).toHaveBeenCalledWith('outbox-2');
+    });
+
+    it('should handle non-Error thrown objects by converting to string', async () => {
+      (outboxService.claimPendingBatch as jest.Mock).mockResolvedValue([mockOutboxEvent]);
+
+      // Throw a non-Error value to cover the String(error) branch
+      (webhookDeliveryService.fanOut as jest.Mock).mockRejectedValueOnce('string error');
+      (outboxService.markFailed as jest.Mock).mockResolvedValue(undefined);
+
+      await processor.process({ name: 'poll-outbox' } as any);
+
+      expect(outboxService.markFailed).toHaveBeenCalledWith('outbox-1', 'string error');
     });
   });
 });

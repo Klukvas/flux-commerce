@@ -386,6 +386,28 @@ describe('PaymentsService', () => {
       expect(provider.createRefund).not.toHaveBeenCalled();
     });
 
+    it('should handle null aggregate sum (no prior refunds) via ?? 0 fallback', async () => {
+      (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockSucceededIntent);
+      (prisma.refund.aggregate as jest.Mock).mockResolvedValue({ _sum: { amount: null } });
+      (provider.createRefund as jest.Mock).mockResolvedValue({
+        externalId: 'refund-ext-1',
+        status: 'succeeded',
+        amount: 2000,
+      });
+      tx.refund.create.mockResolvedValue(mockRefund);
+      tx.paymentTransaction.create.mockResolvedValue({
+        ...mockTransaction,
+        type: 'REFUND',
+        status: 'SUCCESS',
+        amount: 2000,
+      });
+
+      const result = await service.processRefund('order-1', 2000, 'customer request');
+
+      expect(result).toEqual(mockRefund);
+      expect(provider.createRefund).toHaveBeenCalledWith('ext-1', 2000);
+    });
+
     it('should throw PaymentError when refund amount exceeds remaining refundable amount', async () => {
       (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockSucceededIntent);
       (prisma.refund.aggregate as jest.Mock).mockResolvedValue({ _sum: { amount: 4000 } });

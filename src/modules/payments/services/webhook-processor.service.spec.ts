@@ -101,6 +101,19 @@ describe('WebhookProcessorService', () => {
       expect(prisma.paymentWebhookLog.update).not.toHaveBeenCalled();
     });
 
+    it('should re-throw non-P2002 errors from webhook log creation', async () => {
+      (provider.verifyWebhookSignature as jest.Mock).mockResolvedValue(mockWebhookEvent);
+      const genericError = new Error('Database connection lost');
+      (prisma.paymentWebhookLog.create as jest.Mock).mockRejectedValue(genericError);
+
+      await expect(service.process('stripe', rawBody, signature)).rejects.toThrow(
+        'Database connection lost',
+      );
+
+      expect(payments.handleWebhookEvent).not.toHaveBeenCalled();
+      expect(prisma.paymentWebhookLog.update).not.toHaveBeenCalled();
+    });
+
     it('should update log to FAILED and throw PaymentError when handleWebhookEvent throws', async () => {
       (provider.verifyWebhookSignature as jest.Mock).mockResolvedValue(mockWebhookEvent);
       (prisma.paymentWebhookLog.create as jest.Mock).mockResolvedValue(mockLog);
