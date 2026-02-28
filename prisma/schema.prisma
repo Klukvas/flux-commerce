@@ -26,6 +26,33 @@ enum ContentPageStatus {
   ARCHIVED
 }
 
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+  DOCUMENT
+}
+
+enum AttributeType {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  DATE
+  COLOR
+}
+
+enum DimensionUnit {
+  CM
+  IN
+}
+
 // ── Auth: Customers ────────────────────────────────────────
 
 model Customer {
@@ -43,6 +70,8 @@ model Customer {
 
   sessions           CustomerSession[]
   passwordResetTokens PasswordResetToken[]
+  addresses          CustomerAddress[]
+  preferences        CustomerPreference?
 
   @@unique([email, deletedAt], name: "customer_email_unique")
   @@index([email])
@@ -193,4 +222,300 @@ model ContentPage {
   @@index([slug])
   @@index([status])
   @@map("content_pages")
+}
+
+// ── Catalog: Products ─────────────────────────────────────
+
+model Product {
+  id               String        @id @default(uuid())
+  slug             String
+  name             String
+  description      String?
+  shortDescription String?       @map("short_description")
+  status           ProductStatus @default(DRAFT)
+  metadata         Json?
+  metaTitle        String?       @map("meta_title")
+  metaDescription  String?       @map("meta_description")
+  ogImageUrl       String?       @map("og_image_url")
+  deletedAt        DateTime?     @map("deleted_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  variants          ProductVariant[]
+  categories        ProductCategory[]
+  collections       ProductCollection[]
+  media             MediaAsset[]
+  optionDefinitions OptionDefinition[]
+  attributeValues   ProductAttributeValue[]
+
+  @@unique([slug, deletedAt], name: "product_slug_unique")
+  @@index([slug])
+  @@index([status])
+  @@map("products")
+}
+
+model ProductVariant {
+  id            String        @id @default(uuid())
+  productId     String        @map("product_id")
+  sku           String
+  name          String
+  weight        Float?
+  length        Float?
+  width         Float?
+  height        Float?
+  dimensionUnit DimensionUnit? @map("dimension_unit")
+  position      Int           @default(0)
+  deletedAt     DateTime?     @map("deleted_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  product         Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  prices          VariantPrice[]
+  media           MediaAsset[]
+  optionValues    VariantOptionValue[]
+  attributeValues VariantAttributeValue[]
+
+  @@unique([sku, deletedAt], name: "variant_sku_unique")
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model VariantPrice {
+  id           String  @id @default(uuid())
+  variantId    String  @map("variant_id")
+  currencyCode String  @map("currency_code")
+  amount       Int
+  priceListId  String? @map("price_list_id")
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, currencyCode])
+  @@map("variant_prices")
+}
+
+// ── Catalog: Categories & Collections ─────────────────────
+
+model Category {
+  id              String    @id @default(uuid())
+  slug            String
+  name            String
+  description     String?
+  parentId        String?   @map("parent_id")
+  position        Int       @default(0)
+  metaTitle       String?   @map("meta_title")
+  metaDescription String?   @map("meta_description")
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products ProductCategory[]
+
+  @@unique([slug, deletedAt], name: "category_slug_unique")
+  @@index([slug])
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Collection {
+  id          String    @id @default(uuid())
+  slug        String
+  name        String
+  description String?
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  products ProductCollection[]
+
+  @@unique([slug, deletedAt], name: "collection_slug_unique")
+  @@index([slug])
+  @@map("collections")
+}
+
+model ProductCategory {
+  productId  String @map("product_id")
+  categoryId String @map("category_id")
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, categoryId])
+  @@map("product_categories")
+}
+
+model ProductCollection {
+  productId    String @map("product_id")
+  collectionId String @map("collection_id")
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, collectionId])
+  @@map("product_collections")
+}
+
+// ── Catalog: Media ────────────────────────────────────────
+
+model MediaAsset {
+  id        String    @id @default(uuid())
+  productId String?   @map("product_id")
+  variantId String?   @map("variant_id")
+  url       String
+  altText   String?   @map("alt_text")
+  mimeType  String    @map("mime_type")
+  width     Int?
+  height    Int?
+  fileSize  Int?      @map("file_size")
+  position  Int       @default(0)
+  type      MediaType @default(IMAGE)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  product Product?        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([variantId])
+  @@map("media_assets")
+}
+
+// ── Catalog: Options ──────────────────────────────────────
+
+model OptionDefinition {
+  id        String @id @default(uuid())
+  productId String @map("product_id")
+  name      String
+
+  product Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  values  OptionValue[]
+
+  @@unique([productId, name])
+  @@map("option_definitions")
+}
+
+model OptionValue {
+  id                 String @id @default(uuid())
+  optionDefinitionId String @map("option_definition_id")
+  value              String
+
+  optionDefinition OptionDefinition     @relation(fields: [optionDefinitionId], references: [id], onDelete: Cascade)
+  variantValues    VariantOptionValue[]
+
+  @@unique([optionDefinitionId, value])
+  @@map("option_values")
+}
+
+model VariantOptionValue {
+  variantId     String @map("variant_id")
+  optionValueId String @map("option_value_id")
+
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  optionValue OptionValue    @relation(fields: [optionValueId], references: [id], onDelete: Cascade)
+
+  @@id([variantId, optionValueId])
+  @@map("variant_option_values")
+}
+
+// ── Attributes ────────────────────────────────────────────
+
+model AttributeDefinition {
+  id           String        @id @default(uuid())
+  name         String
+  slug         String        @unique
+  type         AttributeType
+  isFilterable Boolean       @default(false) @map("is_filterable")
+  isVisible    Boolean       @default(true) @map("is_visible")
+  position     Int           @default(0)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  options              AttributeOption[]
+  productValues        ProductAttributeValue[]
+  variantValues        VariantAttributeValue[]
+
+  @@map("attribute_definitions")
+}
+
+model AttributeOption {
+  id                    String @id @default(uuid())
+  attributeDefinitionId String @map("attribute_definition_id")
+  label                 String
+  value                 String
+  position              Int    @default(0)
+
+  attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Cascade)
+
+  @@unique([attributeDefinitionId, value])
+  @@map("attribute_options")
+}
+
+model ProductAttributeValue {
+  id                    String @id @default(uuid())
+  productId             String @map("product_id")
+  attributeDefinitionId String @map("attribute_definition_id")
+  value                 Json
+
+  product             Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, attributeDefinitionId])
+  @@map("product_attribute_values")
+}
+
+model VariantAttributeValue {
+  id                    String @id @default(uuid())
+  variantId             String @map("variant_id")
+  attributeDefinitionId String @map("attribute_definition_id")
+  value                 Json
+
+  variant             ProductVariant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Cascade)
+
+  @@unique([variantId, attributeDefinitionId])
+  @@map("variant_attribute_values")
+}
+
+// ── Customer Profile ──────────────────────────────────────
+
+model CustomerAddress {
+  id                String    @id @default(uuid())
+  customerId        String    @map("customer_id")
+  label             String?
+  firstName         String    @map("first_name")
+  lastName          String    @map("last_name")
+  company           String?
+  line1             String
+  line2             String?
+  city              String
+  state             String?
+  postalCode        String    @map("postal_code")
+  countryCode       String    @map("country_code") @db.VarChar(2)
+  phone             String?
+  isDefaultShipping Boolean   @default(false) @map("is_default_shipping")
+  isDefaultBilling  Boolean   @default(false) @map("is_default_billing")
+  deletedAt         DateTime? @map("deleted_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_addresses")
+}
+
+model CustomerPreference {
+  id              String   @id @default(uuid())
+  customerId      String   @unique @map("customer_id")
+  locale          String   @default("en-US")
+  currencyCode    String   @default("USD") @map("currency_code")
+  marketingOptIn  Boolean  @default(false) @map("marketing_opt_in")
+  preferencesJson Json?    @map("preferences_json")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@map("customer_preferences")
 }

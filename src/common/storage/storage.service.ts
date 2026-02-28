@@ -4,6 +4,7 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
+  HeadObjectCommand,
   type PutObjectCommandInput,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -69,6 +70,21 @@ export class StorageService {
     });
 
     return getSignedUrl(this.s3, command, { expiresIn });
+  }
+
+  async exists(key: string): Promise<boolean> {
+    const safeKey = this.sanitizeKey(key);
+    try {
+      await this.s3.send(
+        new HeadObjectCommand({
+          Bucket: this.bucket,
+          Key: safeKey,
+        }),
+      );
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async delete(key: string): Promise<void> {

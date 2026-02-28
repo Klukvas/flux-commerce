@@ -1,7 +1,18 @@
 import { ObjectType, Field, createUnionType } from '@nestjs/graphql';
 import { UserError } from '../../../common/errors/user-error.interface.js';
+import {
+  GqlValidationError,
+  GqlNotFoundError,
+} from '../../../common/graphql/shared-payloads.model.js';
 import { CustomerModel } from './customer.model.js';
 import { AdminUserModel } from './admin-user.model.js';
+
+// Re-export shared types for backwards compatibility
+export {
+  GqlValidationError,
+  GqlNotFoundError,
+  FieldErrorType,
+} from '../../../common/graphql/shared-payloads.model.js';
 
 // ── Success Types ──────────────────────────────────────────
 
@@ -60,28 +71,6 @@ export class LogoutPayload {
 
 @ObjectType({ implements: () => UserError })
 export class AuthenticationError extends UserError {
-  declare code: string;
-}
-
-@ObjectType({ implements: () => UserError })
-export class GqlValidationError extends UserError {
-  declare code: string;
-
-  @Field(() => [FieldErrorType], { nullable: true })
-  fields?: FieldErrorType[];
-}
-
-@ObjectType()
-export class FieldErrorType {
-  @Field(() => String)
-  field!: string;
-
-  @Field(() => String)
-  message!: string;
-}
-
-@ObjectType({ implements: () => UserError })
-export class GqlNotFoundError extends UserError {
   declare code: string;
 }
 

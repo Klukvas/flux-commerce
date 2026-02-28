@@ -230,6 +230,8 @@ export class CustomerAuthResolver {
       const error: GqlNotFoundError = {
         message: 'Invalid or expired reset token',
         code: 'NOT_FOUND',
+        entity: 'PasswordResetToken',
+        entityId: '',
       };
       return error;
     }
