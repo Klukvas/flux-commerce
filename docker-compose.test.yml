@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: efluxcom_test
+      POSTGRES_PASSWORD: efluxcom_test
+      POSTGRES_DB: efluxcom_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U efluxcom_test']
+      interval: 3s
+      timeout: 2s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6380:6379'
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 2s
+      retries: 5
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    ports:
+      - '7701:7700'
+    environment:
+      MEILI_MASTER_KEY: test_meili_key
+      MEILI_ENV: development
+    tmpfs:
+      - /meili_data
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:7700/health']
+      interval: 3s
+      timeout: 2s
+      retries: 5
