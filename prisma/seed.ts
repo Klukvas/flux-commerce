@@ -227,7 +227,11 @@ async function seedCatalog(attributeIds: {
   colorDef: { id: string };
   sizeDef: { id: string };
   materialDef: { id: string };
-}): Promise<void> {
+}): Promise<{
+  tshirtBlackM: { id: string };
+  tshirtWhiteL: { id: string };
+  mouseBlack: { id: string };
+}> {
   // Categories
   const clothingCategory = await prisma.category.upsert({
     where: { category_slug_unique: { slug: 'clothing', deletedAt: null as unknown as Date } },
@@ -290,7 +294,9 @@ async function seedCatalog(attributeIds: {
 
   // Product 1: Classic T-Shirt
   const tshirt = await prisma.product.upsert({
-    where: { product_slug_unique: { slug: 'classic-cotton-tshirt', deletedAt: null as unknown as Date } },
+    where: {
+      product_slug_unique: { slug: 'classic-cotton-tshirt', deletedAt: null as unknown as Date },
+    },
     create: {
       slug: 'classic-cotton-tshirt',
       name: 'Classic Cotton T-Shirt',
@@ -311,7 +317,9 @@ async function seedCatalog(attributeIds: {
   });
 
   await prisma.productCollection.upsert({
-    where: { productId_collectionId: { productId: tshirt.id, collectionId: newArrivalsCollection.id } },
+    where: {
+      productId_collectionId: { productId: tshirt.id, collectionId: newArrivalsCollection.id },
+    },
     create: { productId: tshirt.id, collectionId: newArrivalsCollection.id },
     update: {},
   });
@@ -346,7 +354,13 @@ async function seedCatalog(attributeIds: {
   });
 
   await prisma.variantPrice.upsert({
-    where: { variantId_currencyCode: { variantId: tshirtBlackM.id, currencyCode: 'USD' } },
+    where: {
+      variant_price_unique: {
+        variantId: tshirtBlackM.id,
+        currencyCode: 'USD',
+        priceListId: null as unknown as string,
+      },
+    },
     create: { variantId: tshirtBlackM.id, currencyCode: 'USD', amount: 2999 },
     update: {},
   });
@@ -364,14 +378,22 @@ async function seedCatalog(attributeIds: {
   });
 
   await prisma.variantPrice.upsert({
-    where: { variantId_currencyCode: { variantId: tshirtWhiteL.id, currencyCode: 'USD' } },
+    where: {
+      variant_price_unique: {
+        variantId: tshirtWhiteL.id,
+        currencyCode: 'USD',
+        priceListId: null as unknown as string,
+      },
+    },
     create: { variantId: tshirtWhiteL.id, currencyCode: 'USD', amount: 2999 },
     update: {},
   });
 
   // Product 2: Wireless Mouse
   const mouse = await prisma.product.upsert({
-    where: { product_slug_unique: { slug: 'wireless-ergonomic-mouse', deletedAt: null as unknown as Date } },
+    where: {
+      product_slug_unique: { slug: 'wireless-ergonomic-mouse', deletedAt: null as unknown as Date },
+    },
     create: {
       slug: 'wireless-ergonomic-mouse',
       name: 'Wireless Ergonomic Mouse',
@@ -391,7 +413,9 @@ async function seedCatalog(attributeIds: {
   });
 
   await prisma.productCollection.upsert({
-    where: { productId_collectionId: { productId: mouse.id, collectionId: newArrivalsCollection.id } },
+    where: {
+      productId_collectionId: { productId: mouse.id, collectionId: newArrivalsCollection.id },
+    },
     create: { productId: mouse.id, collectionId: newArrivalsCollection.id },
     update: {},
   });
@@ -413,12 +437,226 @@ async function seedCatalog(attributeIds: {
   });
 
   await prisma.variantPrice.upsert({
-    where: { variantId_currencyCode: { variantId: mouseBlack.id, currencyCode: 'USD' } },
+    where: {
+      variant_price_unique: {
+        variantId: mouseBlack.id,
+        currencyCode: 'USD',
+        priceListId: null as unknown as string,
+      },
+    },
     create: { variantId: mouseBlack.id, currencyCode: 'USD', amount: 4999 },
     update: {},
   });
 
   console.log('Created products: Classic Cotton T-Shirt, Wireless Ergonomic Mouse');
+
+  return {
+    tshirtBlackM,
+    tshirtWhiteL,
+    mouseBlack,
+  };
+}
+
+async function seedPricingAndPromotions(): Promise<{ defaultPriceListId: string }> {
+  // Currencies
+  const currencies = [
+    { code: 'USD', name: 'US Dollar', symbol: '$', decimalPlaces: 2 },
+    { code: 'EUR', name: 'Euro', symbol: '\u20AC', decimalPlaces: 2 },
+    { code: 'GBP', name: 'British Pound', symbol: '\u00A3', decimalPlaces: 2 },
+  ] as const;
+
+  for (const currency of currencies) {
+    await prisma.currency.upsert({
+      where: { code: currency.code },
+      create: { ...currency, isActive: true },
+      update: {},
+    });
+  }
+  console.log('Created currencies: USD, EUR, GBP');
+
+  // Default price list
+  const defaultPriceList = await prisma.priceList.upsert({
+    where: { id: 'default-price-list' },
+    create: {
+      id: 'default-price-list',
+      name: 'Default Price List',
+      description: 'Default retail prices',
+      currencyCode: 'USD',
+      isDefault: true,
+      priority: 0,
+    },
+    update: {},
+  });
+  console.log('Created default price list');
+
+  // Tax category
+  const generalTax = await prisma.taxCategory.upsert({
+    where: { name: 'General' },
+    create: {
+      name: 'General',
+      description: 'General merchandise tax category',
+      isDefault: true,
+    },
+    update: {},
+  });
+
+  // Tax zone
+  const usTaxZone = await prisma.taxZone
+    .create({
+      data: {
+        name: 'US - Texas',
+        countryCodes: ['US'],
+        stateCodes: ['TX'],
+      },
+    })
+    .catch(async () => {
+      // Zone might exist; find it
+      const existing = await prisma.taxZone.findFirst({ where: { name: 'US - Texas' } });
+      return existing!;
+    });
+
+  // Tax rate (8.25%)
+  await prisma.taxRate.upsert({
+    where: {
+      taxCategoryId_taxZoneId: {
+        taxCategoryId: generalTax.id,
+        taxZoneId: usTaxZone.id,
+      },
+    },
+    create: {
+      taxCategoryId: generalTax.id,
+      taxZoneId: usTaxZone.id,
+      name: 'Texas Sales Tax',
+      rate: 0.0825,
+      isCompound: false,
+      priority: 0,
+    },
+    update: {},
+  });
+  console.log('Created tax category, zone, and rate (8.25%)');
+
+  // Discounts
+  const save10Discount = await prisma.discount
+    .create({
+      data: {
+        name: '10% Off Everything',
+        type: 'PERCENTAGE',
+        value: 1000, // 10.00% in basis points
+        scope: 'ORDER',
+        isActive: true,
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.discount.findFirst({
+        where: { name: '10% Off Everything', deletedAt: null },
+      });
+      return existing!;
+    });
+
+  const freeShipDiscount = await prisma.discount
+    .create({
+      data: {
+        name: 'Free Shipping',
+        type: 'FREE_SHIPPING',
+        value: 0,
+        scope: 'SHIPPING',
+        minimumOrderAmount: 5000, // $50.00 minimum
+        isActive: true,
+      },
+    })
+    .catch(async () => {
+      const existing = await prisma.discount.findFirst({
+        where: { name: 'Free Shipping', deletedAt: null },
+      });
+      return existing!;
+    });
+
+  // Coupons
+  await prisma.coupon.upsert({
+    where: { code: 'SAVE10' },
+    create: {
+      discountId: save10Discount.id,
+      code: 'SAVE10',
+      usageLimit: 1000,
+      usageLimitPerCustomer: 1,
+      isActive: true,
+    },
+    update: {},
+  });
+
+  await prisma.coupon.upsert({
+    where: { code: 'FREESHIP' },
+    create: {
+      discountId: freeShipDiscount.id,
+      code: 'FREESHIP',
+      isActive: true,
+    },
+    update: {},
+  });
+  console.log('Created discounts and coupons: SAVE10, FREESHIP');
+
+  return { defaultPriceListId: defaultPriceList.id };
+}
+
+async function seedInventory(variantIds: {
+  tshirtBlackM: { id: string };
+  tshirtWhiteL: { id: string };
+  mouseBlack: { id: string };
+}): Promise<void> {
+  // Warehouse
+  const warehouse = await prisma.warehouse.upsert({
+    where: { code: 'WH-MAIN' },
+    create: {
+      name: 'Main Warehouse',
+      code: 'WH-MAIN',
+      address1: '123 Commerce St',
+      city: 'Austin',
+      state: 'TX',
+      postalCode: '78701',
+      countryCode: 'US',
+      isActive: true,
+      priority: 0,
+    },
+    update: {},
+  });
+  console.log('Created warehouse: Main Warehouse (WH-MAIN)');
+
+  // Inventory items + stock levels for each variant
+  const variantStocks = [
+    { variant: variantIds.tshirtBlackM, onHand: 100 },
+    { variant: variantIds.tshirtWhiteL, onHand: 75 },
+    { variant: variantIds.mouseBlack, onHand: 50 },
+  ];
+
+  for (const { variant, onHand } of variantStocks) {
+    const inventoryItem = await prisma.inventoryItem.upsert({
+      where: { variantId: variant.id },
+      create: {
+        variantId: variant.id,
+        trackInventory: true,
+        allowBackorder: false,
+      },
+      update: {},
+    });
+
+    await prisma.stockLevel.upsert({
+      where: {
+        inventoryItemId_warehouseId: {
+          inventoryItemId: inventoryItem.id,
+          warehouseId: warehouse.id,
+        },
+      },
+      create: {
+        inventoryItemId: inventoryItem.id,
+        warehouseId: warehouse.id,
+        onHand,
+        reserved: 0,
+        available: onHand,
+      },
+      update: {},
+    });
+  }
+  console.log('Created inventory items and stock levels for all variants');
 }
 
 async function main(): Promise<void> {
@@ -426,7 +664,9 @@ async function main(): Promise<void> {
 
   await seedAuthAndSettings();
   const attributeIds = await seedAttributes();
-  await seedCatalog(attributeIds);
+  const variantIds = await seedCatalog(attributeIds);
+  await seedPricingAndPromotions();
+  await seedInventory(variantIds);
 
   console.log('Seeding complete!');
 }
