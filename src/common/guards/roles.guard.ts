@@ -2,6 +2,14 @@ import { Injectable, type CanActivate, type ExecutionContext } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { GqlExecutionContext } from '@nestjs/graphql';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
+import { PERMISSIONS_KEY } from '../decorators/require-permission.decorator.js';
+
+interface AuthenticatedRequest {
+  user?: {
+    roles?: readonly string[];
+    permissions?: readonly string[];
+  };
+}
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -13,16 +21,31 @@ export class RolesGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    if (!requiredRoles?.length) {
+    const requiredPermissions = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    if (!requiredRoles?.length && !requiredPermissions?.length) {
       return true;
     }
 
     const ctx = GqlExecutionContext.create(context);
-    const { req } = ctx.getContext<{
-      req: { user?: { roles?: string[] } };
-    }>();
+    const { req } = ctx.getContext<{ req: AuthenticatedRequest }>();
 
     const userRoles = req.user?.roles ?? [];
-    return requiredRoles.some((role) => userRoles.includes(role));
+    const userPermissions = req.user?.permissions ?? [];
+
+    if (requiredRoles?.length) {
+      const hasRole = requiredRoles.some((role) => userRoles.includes(role));
+      if (!hasRole) return false;
+    }
+
+    if (requiredPermissions?.length) {
+      const hasPermission = requiredPermissions.every((perm) => userPermissions.includes(perm));
+      if (!hasPermission) return false;
+    }
+
+    return true;
   }
 }

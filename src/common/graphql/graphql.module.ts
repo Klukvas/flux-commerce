@@ -15,6 +15,7 @@ import { createDepthLimitPlugin } from './depth-limit.plugin.js';
         sortSchema: true,
         playground: config.isDevelopment,
         introspection: config.isDevelopment,
+        context: ({ req, res }: { req: unknown; res: unknown }) => ({ req, res }),
         resolvers: customScalars,
         plugins: [createDepthLimitPlugin()],
         formatError: (error) => {

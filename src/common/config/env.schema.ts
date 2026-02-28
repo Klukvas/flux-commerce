@@ -11,9 +11,21 @@ export const envSchema = z.object({
   REDIS_URL: z.string().url(),
 
   JWT_ACCESS_SECRET: z.string().min(16),
-  JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),
-  JWT_REFRESH_SECRET: z.string().min(16),
-  JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
+  JWT_ACCESS_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'Must be like 15m, 1h, 7d')
+    .default('15m'),
+  JWT_REFRESH_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'Must be like 15m, 1h, 7d')
+    .default('7d'),
+
+  ADMIN_JWT_ACCESS_EXPIRES_IN: z
+    .string()
+    .regex(/^\d+[smhd]$/, 'Must be like 10m, 1h')
+    .default('10m'),
+  BCRYPT_ROUNDS: z.coerce.number().int().positive().default(12),
+  GUEST_SESSION_TTL: z.coerce.number().int().positive().default(2592000),
 
   S3_ENDPOINT: z.string().url(),
   S3_REGION: z.string().default('us-east-1'),

@@ -7,12 +7,190 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ── Enums ──────────────────────────────────────────────────
+
+enum CustomerStatus {
+  ACTIVE
+  DISABLED
+  BANNED
+}
+
+enum AdminUserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ContentPageStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+// ── Auth: Customers ────────────────────────────────────────
+
+model Customer {
+  id              String         @id @default(uuid())
+  email           String
+  passwordHash    String         @map("password_hash")
+  firstName       String         @map("first_name")
+  lastName        String         @map("last_name")
+  phone           String?
+  status          CustomerStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?      @map("email_verified_at")
+  deletedAt       DateTime?      @map("deleted_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  sessions           CustomerSession[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@unique([email, deletedAt], name: "customer_email_unique")
+  @@index([email])
+  @@map("customers")
+}
+
+model CustomerSession {
+  id           String    @id @default(uuid())
+  customerId   String    @map("customer_id")
+  refreshToken String    @unique @map("refresh_token")
+  deviceInfo   String?   @map("device_info")
+  ipAddress    String?   @map("ip_address")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("customer_sessions")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid())
+  customerId String    @map("customer_id")
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  usedAt     DateTime? @map("used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("password_reset_tokens")
+}
+
+// ── Auth: Admin Users ──────────────────────────────────────
+
+model AdminUser {
+  id           String    @id @default(uuid())
+  email        String
+  passwordHash String    @map("password_hash")
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  status       AdminUserStatus @default(ACTIVE)
+  deletedAt    DateTime? @map("deleted_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  sessions AdminSession[]
+  roles    AdminUserRole[]
+
+  @@unique([email, deletedAt], name: "admin_email_unique")
+  @@index([email])
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id           String    @id @default(uuid())
+  adminUserId  String    @map("admin_user_id")
+  refreshToken String    @unique @map("refresh_token")
+  deviceInfo   String?   @map("device_info")
+  ipAddress    String?   @map("ip_address")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@map("admin_sessions")
+}
+
+// ── RBAC ───────────────────────────────────────────────────
+
+model Role {
+  id   String @id @default(uuid())
+  name String @unique
+
+  permissions RolePermission[]
+  adminUsers  AdminUserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id  String @id @default(uuid())
+  key String @unique
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id")
+  permissionId String @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminUserRole {
+  adminUserId String @map("admin_user_id")
+  roleId      String @map("role_id")
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  role      Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([adminUserId, roleId])
+  @@map("admin_user_roles")
+}
+
+// ── Store Settings ─────────────────────────────────────────
+
 model StoreSettings {
   id        String   @id @default(uuid())
   key       String   @unique
   value     Json
+  group     String   @default("general")
+  isPublic  Boolean  @default(false) @map("is_public")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@index([group])
   @@map("store_settings")
+}
+
+// ── Content Pages ──────────────────────────────────────────
+
+model ContentPage {
+  id             String            @id @default(uuid())
+  slug           String
+  title          String
+  body           String
+  status         ContentPageStatus @default(DRAFT)
+  seoTitle       String?           @map("seo_title")
+  seoDescription String?           @map("seo_description")
+  publishedAt    DateTime?         @map("published_at")
+  deletedAt      DateTime?         @map("deleted_at")
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+
+  @@unique([slug, deletedAt], name: "content_page_slug_unique")
+  @@index([slug])
+  @@index([status])
+  @@map("content_pages")
 }

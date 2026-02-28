@@ -1,7 +1,7 @@
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 // Infrastructure
 import { AppConfigModule } from './common/config/index.js';
@@ -17,6 +17,7 @@ import { HealthModule } from './common/health/index.js';
 import { RequestIdMiddleware } from './common/logger/request-id.middleware.js';
 import { AuthGuard } from './common/guards/auth.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
+import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { GraphQLExceptionFilter } from './common/errors/graphql-exception.filter.js';
 
 // Domain modules
@@ -84,7 +85,7 @@ import { SettingsModule } from './modules/settings/index.js';
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: GqlThrottlerGuard },
     { provide: APP_FILTER, useClass: GraphQLExceptionFilter },
   ],
 })

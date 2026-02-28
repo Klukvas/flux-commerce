@@ -1,0 +1,9 @@
+export const REFRESH_COOKIE_NAME = 'refresh_token';
+export const ADMIN_REFRESH_COOKIE_NAME = 'admin_refresh_token';
+export const GUEST_TOKEN_COOKIE_NAME = 'guest_token';
+export const GUEST_SESSION_PREFIX = 'guest:session:';
+export const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+export const REFRESH_COOKIE_PATH = '/';
+export const ADMIN_REFRESH_COOKIE_PATH = '/graphql';
+export const AUTH_RATE_LIMIT_TTL_MS = 900_000; // 15 minutes
+export const AUTH_RATE_LIMIT = 5;
