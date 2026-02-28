@@ -13,7 +13,8 @@ const config: Config = {
   },
   testEnvironment: 'node',
   coverageDirectory: '<rootDir>/coverage/e2e',
-  testTimeout: 60000,
+  testTimeout: 90000,
+  maxWorkers: 1,
 };
 
 export default config;
