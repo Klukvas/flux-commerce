@@ -6,6 +6,7 @@ import {
   PAYMENT_PROVIDER_ADAPTER,
   type PaymentProviderAdapter,
 } from '../adapters/payment-provider.interface.js';
+import { EventOutboxService } from '../../events/services/event-outbox.service.js';
 
 @Injectable()
 export class PaymentsService {
@@ -15,6 +16,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     @Inject(PAYMENT_PROVIDER_ADAPTER)
     private readonly provider: PaymentProviderAdapter,
+    private readonly outbox: EventOutboxService,
   ) {}
 
   async createIntent(
@@ -206,15 +208,43 @@ export class PaymentsService {
     }
 
     if (eventType === 'payment_intent.succeeded') {
-      await this.prisma.paymentIntent.update({
-        where: { id: intent.id },
-        data: { status: 'SUCCEEDED' },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.paymentIntent.update({
+          where: { id: intent.id },
+          data: { status: 'SUCCEEDED' },
+        });
+
+        await this.outbox.create(tx, {
+          eventType: 'payment.captured',
+          aggregateType: 'payment',
+          aggregateId: intent.id,
+          payload: {
+            paymentIntentId: intent.id,
+            orderId: intent.orderId,
+            amount: intent.amount,
+            currencyCode: intent.currencyCode,
+          },
+        });
       });
       this.logger.log(`Payment intent ${intent.id} succeeded via webhook`);
     } else if (eventType === 'payment_intent.payment_failed') {
-      await this.prisma.paymentIntent.update({
-        where: { id: intent.id },
-        data: { status: 'FAILED' },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.paymentIntent.update({
+          where: { id: intent.id },
+          data: { status: 'FAILED' },
+        });
+
+        await this.outbox.create(tx, {
+          eventType: 'payment.failed',
+          aggregateType: 'payment',
+          aggregateId: intent.id,
+          payload: {
+            paymentIntentId: intent.id,
+            orderId: intent.orderId,
+            amount: intent.amount,
+            currencyCode: intent.currencyCode,
+          },
+        });
       });
       this.logger.log(`Payment intent ${intent.id} failed via webhook`);
     } else {

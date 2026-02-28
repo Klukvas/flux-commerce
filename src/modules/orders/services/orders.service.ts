@@ -4,6 +4,7 @@ import { PrismaService } from '../../../common/database/prisma.service.js';
 import { OrderStateError } from '../../../common/errors/order-state.error.js';
 import { encodeCursor, decodeCursor } from '../../../common/graphql/cursor-page-info.type.js';
 import { OrderNumberService } from './order-number.service.js';
+import { EventOutboxService } from '../../events/services/event-outbox.service.js';
 
 const ORDER_INCLUDE = {
   items: true,
@@ -81,6 +82,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly orderNumber: OrderNumberService,
+    private readonly outbox: EventOutboxService,
   ) {}
 
   async createFromCheckout(data: CreateOrderFromCheckoutData): Promise<Order> {
@@ -136,6 +138,19 @@ export class OrdersService {
           fromStatus: null,
           toStatus: 'PLACED',
           note: 'Order placed from checkout',
+        },
+      });
+
+      await this.outbox.create(tx, {
+        eventType: 'order.placed',
+        aggregateType: 'order',
+        aggregateId: order.id,
+        payload: {
+          orderId: order.id,
+          orderNumber: number,
+          email: data.email,
+          grandTotal: data.grandTotal,
+          currencyCode: data.currencyCode,
         },
       });
 

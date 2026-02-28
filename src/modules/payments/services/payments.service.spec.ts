@@ -2,11 +2,13 @@ import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../../common/database/prisma.service';
 import { PaymentError } from '../../../common/errors/payment.error';
 import type { PaymentProviderAdapter } from '../adapters/payment-provider.interface';
+import { EventOutboxService } from '../../events/services/event-outbox.service';
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: jest.Mocked<PrismaService>;
   let provider: jest.Mocked<PaymentProviderAdapter>;
+  let outboxService: jest.Mocked<EventOutboxService>;
   let tx: Record<string, Record<string, jest.Mock>>;
 
   const mockIntent = {
@@ -84,7 +86,11 @@ describe('PaymentsService', () => {
       createRefund: jest.fn(),
     } as unknown as jest.Mocked<PaymentProviderAdapter>;
 
-    service = new PaymentsService(prisma, provider);
+    outboxService = {
+      create: jest.fn().mockResolvedValue({ id: 'outbox-1' }),
+    } as unknown as jest.Mocked<EventOutboxService>;
+
+    service = new PaymentsService(prisma, provider, outboxService);
   });
 
   describe('createIntent', () => {
@@ -393,9 +399,9 @@ describe('PaymentsService', () => {
   });
 
   describe('handleWebhookEvent', () => {
-    it('should update intent status to SUCCEEDED for payment_intent.succeeded event', async () => {
+    it('should update intent status to SUCCEEDED and create outbox event for payment_intent.succeeded', async () => {
       (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockIntent);
-      (prisma.paymentIntent.update as jest.Mock).mockResolvedValue({
+      tx.paymentIntent.update.mockResolvedValue({
         ...mockIntent,
         status: 'SUCCEEDED',
       });
@@ -405,25 +411,41 @@ describe('PaymentsService', () => {
       expect(prisma.paymentIntent.findFirst).toHaveBeenCalledWith({
         where: { externalId: 'ext-1' },
       });
-      expect(prisma.paymentIntent.update).toHaveBeenCalledWith({
+      expect(tx.paymentIntent.update).toHaveBeenCalledWith({
         where: { id: 'intent-1' },
         data: { status: 'SUCCEEDED' },
       });
+      expect(outboxService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: 'payment.captured',
+          aggregateType: 'payment',
+          aggregateId: 'intent-1',
+        }),
+      );
     });
 
-    it('should update intent status to FAILED for payment_intent.payment_failed event', async () => {
+    it('should update intent status to FAILED and create outbox event for payment_intent.payment_failed', async () => {
       (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockIntent);
-      (prisma.paymentIntent.update as jest.Mock).mockResolvedValue({
+      tx.paymentIntent.update.mockResolvedValue({
         ...mockIntent,
         status: 'FAILED',
       });
 
       await service.handleWebhookEvent('payment_intent.payment_failed', { id: 'ext-1' });
 
-      expect(prisma.paymentIntent.update).toHaveBeenCalledWith({
+      expect(tx.paymentIntent.update).toHaveBeenCalledWith({
         where: { id: 'intent-1' },
         data: { status: 'FAILED' },
       });
+      expect(outboxService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: 'payment.failed',
+          aggregateType: 'payment',
+          aggregateId: 'intent-1',
+        }),
+      );
     });
 
     it('should do nothing when data has no id field', async () => {
@@ -437,7 +459,7 @@ describe('PaymentsService', () => {
 
       await service.handleWebhookEvent('payment_intent.succeeded', { id: 'unknown-ext' });
 
-      expect(prisma.paymentIntent.update).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
     it('should do nothing for an unrecognized event type', async () => {
@@ -445,7 +467,7 @@ describe('PaymentsService', () => {
 
       await service.handleWebhookEvent('payment_intent.created', { id: 'ext-1' });
 
-      expect(prisma.paymentIntent.update).not.toHaveBeenCalled();
+      expect(prisma.$transaction).not.toHaveBeenCalled();
     });
   });
 

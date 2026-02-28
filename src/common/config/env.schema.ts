@@ -46,6 +46,10 @@ export const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 
+  WEBHOOK_ENCRYPTION_KEY: z.string().min(64),
+  WEBHOOK_TIMEOUT_MS: z.coerce.number().default(5000),
+  WEBHOOK_MAX_ATTEMPTS: z.coerce.number().default(3),
+
   THROTTLE_TTL: z.coerce.number().int().positive().default(60),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),
 });

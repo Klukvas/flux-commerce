@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/database/prisma.service.js';
 import { InsufficientStockError } from '../../../common/errors/insufficient-stock.error.js';
 import { BusinessError } from '../../../common/errors/business.error.js';
+import { EventOutboxService } from '../../events/services/event-outbox.service.js';
 import type {
   InventoryItem,
   StockLevel,
@@ -34,7 +35,10 @@ export interface AvailabilityResult {
 export class InventoryService {
   private readonly logger = new Logger(InventoryService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly outbox: EventOutboxService,
+  ) {}
 
   async ensureInventoryItem(variantId: string): Promise<InventoryItem> {
     const existing = await this.prisma.inventoryItem.findUnique({
@@ -90,6 +94,20 @@ export class InventoryService {
           note: input.note,
         },
       });
+
+      const LOW_STOCK_THRESHOLD = 10;
+      if (stockLevel.available <= LOW_STOCK_THRESHOLD && stockLevel.available >= 0) {
+        await this.outbox.create(tx, {
+          eventType: 'inventory.low_stock',
+          aggregateType: 'inventory',
+          aggregateId: stockLevel.id,
+          payload: {
+            variantId: input.variantId,
+            warehouseId: input.warehouseId,
+            available: stockLevel.available,
+          },
+        });
+      }
 
       this.logger.log(
         `Adjusted stock for variant ${input.variantId} at warehouse ${input.warehouseId}: ${input.quantity > 0 ? '+' : ''}${input.quantity} (${input.type})`,

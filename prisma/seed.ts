@@ -803,6 +803,55 @@ async function seedShippingAndPayments(): Promise<void> {
   console.log('Created payment provider config: Stripe');
 }
 
+async function seedEventsAndNotifications(): Promise<void> {
+  const templates = [
+    {
+      slug: 'order-confirmation',
+      channel: 'EMAIL' as const,
+      subjectTemplate: 'Order Confirmation - {{orderNumber}}',
+      bodyTemplate: 'Your order {{orderNumber}} has been placed.',
+      locale: 'en',
+    },
+    {
+      slug: 'shipping-confirmation',
+      channel: 'EMAIL' as const,
+      subjectTemplate: 'Your Order Has Shipped - {{orderNumber}}',
+      bodyTemplate: 'Your order {{orderNumber}} is on its way.',
+      locale: 'en',
+    },
+    {
+      slug: 'password-reset',
+      channel: 'EMAIL' as const,
+      subjectTemplate: 'Password Reset Request',
+      bodyTemplate: 'Click the link to reset your password.',
+      locale: 'en',
+    },
+    {
+      slug: 'welcome',
+      channel: 'EMAIL' as const,
+      subjectTemplate: 'Welcome to {{storeName}}!',
+      bodyTemplate: 'Welcome {{firstName}}, thank you for joining us!',
+      locale: 'en',
+    },
+  ];
+
+  for (const template of templates) {
+    await prisma.notificationTemplate.upsert({
+      where: {
+        slug_channel_locale: {
+          slug: template.slug,
+          channel: template.channel,
+          locale: template.locale,
+        },
+      },
+      create: template,
+      update: {},
+    });
+  }
+
+  console.log(`Created ${templates.length} notification templates`);
+}
+
 async function main(): Promise<void> {
   console.log('Seeding database...');
 
@@ -812,6 +861,7 @@ async function main(): Promise<void> {
   await seedPricingAndPromotions();
   await seedInventory(variantIds);
   await seedShippingAndPayments();
+  await seedEventsAndNotifications();
 
   console.log('Seeding complete!');
 }

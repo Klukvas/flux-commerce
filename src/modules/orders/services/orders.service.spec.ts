@@ -3,11 +3,13 @@ import { PrismaService } from '../../../common/database/prisma.service';
 import { OrderStateError } from '../../../common/errors/order-state.error';
 import { encodeCursor, decodeCursor } from '../../../common/graphql/cursor-page-info.type';
 import { OrderNumberService } from './order-number.service';
+import { EventOutboxService } from '../../events/services/event-outbox.service';
 
 describe('OrdersService', () => {
   let service: OrdersService;
   let prisma: jest.Mocked<PrismaService>;
   let orderNumberService: jest.Mocked<OrderNumberService>;
+  let outboxService: jest.Mocked<EventOutboxService>;
   let mockTx: Record<string, Record<string, jest.Mock>>;
 
   const mockShippingAddress = {
@@ -165,7 +167,11 @@ describe('OrdersService', () => {
       generate: jest.fn(),
     } as unknown as jest.Mocked<OrderNumberService>;
 
-    service = new OrdersService(prisma, orderNumberService);
+    outboxService = {
+      create: jest.fn().mockResolvedValue({ id: 'outbox-1' }),
+    } as unknown as jest.Mocked<EventOutboxService>;
+
+    service = new OrdersService(prisma, orderNumberService, outboxService);
   });
 
   describe('createFromCheckout', () => {

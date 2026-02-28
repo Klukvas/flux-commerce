@@ -1,10 +1,12 @@
 import { InventoryService, InventoryError } from './inventory.service';
 import { InsufficientStockError } from '../../../common/errors/insufficient-stock.error';
 import { PrismaService } from '../../../common/database/prisma.service';
+import { EventOutboxService } from '../../events/services/event-outbox.service';
 
 describe('InventoryService', () => {
   let service: InventoryService;
   let prisma: jest.Mocked<PrismaService>;
+  let outboxService: jest.Mocked<EventOutboxService>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let mockTx: any;
 
@@ -71,7 +73,11 @@ describe('InventoryService', () => {
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(mockTx)),
     } as unknown as jest.Mocked<PrismaService>;
 
-    service = new InventoryService(prisma);
+    outboxService = {
+      create: jest.fn().mockResolvedValue({ id: 'outbox-1' }),
+    } as unknown as jest.Mocked<EventOutboxService>;
+
+    service = new InventoryService(prisma, outboxService);
   });
 
   describe('ensureInventoryItem', () => {
