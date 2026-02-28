@@ -39,6 +39,7 @@ describe('MediaService', () => {
     storage = {
       getSignedUploadUrl: jest.fn().mockResolvedValue('https://s3.example.com/presigned-url'),
       delete: jest.fn().mockResolvedValue(undefined),
+      exists: jest.fn().mockResolvedValue(true),
     } as unknown as jest.Mocked<StorageService>;
 
     service = new MediaService(prisma, storage);
@@ -60,6 +61,24 @@ describe('MediaService', () => {
       expect(storage.getSignedUploadUrl).toHaveBeenCalled();
     });
 
+    it('should resolve DOCUMENT media type for application/pdf', async () => {
+      (prisma.mediaAsset.aggregate as jest.Mock).mockResolvedValue({ _max: { position: 0 } });
+      (prisma.mediaAsset.create as jest.Mock).mockImplementation(({ data }) => {
+        return Promise.resolve({ ...mockMediaAsset, type: data.type });
+      });
+
+      await service.requestUpload({
+        fileName: 'manual.pdf',
+        mimeType: 'application/pdf',
+      });
+
+      expect(prisma.mediaAsset.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ type: 'DOCUMENT' }),
+        }),
+      );
+    });
+
     it('should resolve correct media type from MIME', async () => {
       (prisma.mediaAsset.aggregate as jest.Mock).mockResolvedValue({ _max: { position: 0 } });
       (prisma.mediaAsset.create as jest.Mock).mockImplementation(({ data }) => {
@@ -76,6 +95,32 @@ describe('MediaService', () => {
           data: expect.objectContaining({ type: 'VIDEO' }),
         }),
       );
+    });
+  });
+
+  describe('confirmUpload', () => {
+    it('should return media asset when S3 object exists', async () => {
+      (prisma.mediaAsset.findUnique as jest.Mock).mockResolvedValue(mockMediaAsset);
+      (storage.exists as jest.Mock).mockResolvedValue(true);
+
+      const result = await service.confirmUpload('media-1');
+      expect(result).toEqual(mockMediaAsset);
+      expect(storage.exists).toHaveBeenCalledWith('media/abc123.jpg');
+    });
+
+    it('should return null for non-existent media', async () => {
+      (prisma.mediaAsset.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.confirmUpload('missing');
+      expect(result).toBeNull();
+    });
+
+    it('should return null when S3 object not found', async () => {
+      (prisma.mediaAsset.findUnique as jest.Mock).mockResolvedValue(mockMediaAsset);
+      (storage.exists as jest.Mock).mockResolvedValue(false);
+
+      const result = await service.confirmUpload('media-1');
+      expect(result).toBeNull();
     });
   });
 
@@ -155,6 +200,22 @@ describe('MediaService', () => {
       expect(prisma.mediaAsset.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { productId: 'prod-1' },
+          orderBy: { position: 'asc' },
+        }),
+      );
+    });
+  });
+
+  describe('findByVariantId', () => {
+    it('should return media ordered by position', async () => {
+      const variantMedia = { ...mockMediaAsset, variantId: 'var-1', productId: null };
+      (prisma.mediaAsset.findMany as jest.Mock).mockResolvedValue([variantMedia]);
+
+      const result = await service.findByVariantId('var-1');
+      expect(result).toHaveLength(1);
+      expect(prisma.mediaAsset.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { variantId: 'var-1' },
           orderBy: { position: 'asc' },
         }),
       );

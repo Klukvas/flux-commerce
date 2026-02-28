@@ -59,6 +59,44 @@ describe('CategoriesService', () => {
     });
   });
 
+  describe('findBySlug', () => {
+    it('should find category by slug with children and parent', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+      const result = await service.findBySlug('clothing');
+      expect(result).toEqual(mockCategory);
+      expect(prisma.category.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug: 'clothing', deletedAt: null },
+        }),
+      );
+    });
+
+    it('should return null for non-existent slug', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await service.findBySlug('missing');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findById', () => {
+    it('should find category by id', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+      const result = await service.findById('cat-1');
+      expect(result).toEqual(mockCategory);
+      expect(prisma.category.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'cat-1', deletedAt: null },
+        }),
+      );
+    });
+
+    it('should return null for non-existent id', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await service.findById('missing');
+      expect(result).toBeNull();
+    });
+  });
+
   describe('create', () => {
     it('should create with auto-generated slug', async () => {
       (prisma.category.create as jest.Mock).mockResolvedValue(mockCategory);
@@ -105,6 +143,25 @@ describe('CategoriesService', () => {
 
       const result = await service.update('missing', { name: 'test' });
       expect(result).toBeNull();
+    });
+
+    it('should detect circular reference in ancestor chain', async () => {
+      const child = { ...mockCategory, id: 'cat-child', parentId: 'cat-1' };
+      (prisma.category.findFirst as jest.Mock)
+        .mockResolvedValueOnce(mockCategory) // existing category
+        .mockResolvedValueOnce({ id: 'cat-grandchild', parentId: 'cat-1' }); // ancestor walk finds circular ref
+
+      await expect(service.update('cat-1', { parentId: 'cat-grandchild' })).rejects.toThrow();
+    });
+
+    it('should throw when parent not found', async () => {
+      (prisma.category.findFirst as jest.Mock)
+        .mockResolvedValueOnce(mockCategory) // existing
+        .mockResolvedValueOnce(null); // parent lookup fails
+
+      await expect(service.update('cat-1', { parentId: 'nonexistent' })).rejects.toThrow(
+        'Parent category not found',
+      );
     });
   });
 

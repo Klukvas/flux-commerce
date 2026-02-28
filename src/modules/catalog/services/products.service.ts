@@ -389,8 +389,14 @@ export class ProductsService {
                 prices: {
                   some: {
                     ...(filter.currency ? { currencyCode: filter.currency } : {}),
-                    ...(filter.minPrice !== undefined ? { amount: { gte: filter.minPrice } } : {}),
-                    ...(filter.maxPrice !== undefined ? { amount: { lte: filter.maxPrice } } : {}),
+                    ...(filter.minPrice !== undefined || filter.maxPrice !== undefined
+                      ? {
+                          amount: {
+                            ...(filter.minPrice !== undefined ? { gte: filter.minPrice } : {}),
+                            ...(filter.maxPrice !== undefined ? { lte: filter.maxPrice } : {}),
+                          },
+                        }
+                      : {}),
                   },
                 },
               },

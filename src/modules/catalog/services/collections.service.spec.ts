@@ -53,6 +53,64 @@ describe('CollectionsService', () => {
       expect(result.edges).toHaveLength(2);
       expect(result.hasNextPage).toBe(true);
     });
+
+    it('should apply cursor filter when after is provided', async () => {
+      (prisma.collection.findMany as jest.Mock).mockResolvedValue([mockCollection]);
+      (prisma.collection.count as jest.Mock).mockResolvedValue(1);
+
+      const validCursor = Buffer.from('id:some-id').toString('base64');
+      const result = await service.findAll(20, validCursor);
+      expect(prisma.collection.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: { gt: expect.any(String) },
+          }),
+        }),
+      );
+      expect(result.hasPreviousPage).toBe(true);
+    });
+
+    it('should return null cursors when no results', async () => {
+      (prisma.collection.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.collection.count as jest.Mock).mockResolvedValue(0);
+
+      const result = await service.findAll(20);
+      expect(result.startCursor).toBeNull();
+      expect(result.endCursor).toBeNull();
+    });
+  });
+
+  describe('findBySlug', () => {
+    it('should find collection by slug', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(mockCollection);
+      const result = await service.findBySlug('new-arrivals');
+      expect(result).toEqual(mockCollection);
+      expect(prisma.collection.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { slug: 'new-arrivals', deletedAt: null },
+        }),
+      );
+    });
+
+    it('should return null for non-existent slug', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await service.findBySlug('missing');
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('findById', () => {
+    it('should find collection by id', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(mockCollection);
+      const result = await service.findById('col-1');
+      expect(result).toEqual(mockCollection);
+    });
+
+    it('should return null for non-existent id', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await service.findById('missing');
+      expect(result).toBeNull();
+    });
   });
 
   describe('create', () => {
@@ -66,6 +124,41 @@ describe('CollectionsService', () => {
           data: expect.objectContaining({ slug: 'new-arrivals' }),
         }),
       );
+    });
+  });
+
+  describe('update', () => {
+    it('should update collection fields', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(mockCollection);
+      (prisma.collection.update as jest.Mock).mockResolvedValue({
+        ...mockCollection,
+        name: 'Updated',
+      });
+
+      const result = await service.update('col-1', { name: 'Updated' });
+      expect(result?.name).toBe('Updated');
+    });
+
+    it('should return null for non-existent collection', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(null);
+      const result = await service.update('missing', { name: 'Updated' });
+      expect(result).toBeNull();
+    });
+
+    it('should update description when provided', async () => {
+      (prisma.collection.findFirst as jest.Mock).mockResolvedValue(mockCollection);
+      (prisma.collection.update as jest.Mock).mockResolvedValue({
+        ...mockCollection,
+        description: 'New desc',
+      });
+
+      const result = await service.update('col-1', { description: 'New desc' });
+      expect(prisma.collection.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ description: 'New desc' }),
+        }),
+      );
+      expect(result?.description).toBe('New desc');
     });
   });
 
