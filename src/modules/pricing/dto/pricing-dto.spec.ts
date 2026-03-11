@@ -3,6 +3,7 @@ import { TypeMetadataStorage } from '@nestjs/graphql/dist/schema-builder/storage
 import { CreateCurrencyInput } from './create-currency.input';
 import { CreatePriceListInput } from './create-price-list.input';
 import { CreateDiscountInput } from './create-discount.input';
+import { UpdateCurrencyInput } from './update-currency.input';
 import { UpdateDiscountInput } from './update-discount.input';
 import { CreateCouponInput } from './create-coupon.input';
 import { CreateTaxCategoryInput } from './create-tax-category.input';
@@ -12,6 +13,7 @@ import { SetVariantPriceInput } from './set-variant-price.input';
 
 const INPUT_TYPES: Function[] = [
   CreateCurrencyInput,
+  UpdateCurrencyInput,
   CreatePriceListInput,
   CreateDiscountInput,
   UpdateDiscountInput,

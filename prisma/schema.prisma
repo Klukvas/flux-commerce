@@ -183,6 +183,45 @@ enum FulfillmentStatus {
   CANCELLED
 }
 
+// ── Phase 6: Returns Enums ───────────────────────────────────
+
+enum ReturnRequestStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  ITEMS_SHIPPED
+  ITEMS_RECEIVED
+  INSPECTING
+  REFUND_ISSUED
+  CANCELLED
+}
+
+enum ReturnItemReason {
+  DEFECTIVE
+  WRONG_ITEM
+  NOT_AS_DESCRIBED
+  CHANGED_MIND
+  SIZE_FIT
+  DAMAGED_IN_TRANSIT
+  OTHER
+}
+
+enum ReturnItemCondition {
+  UNOPENED
+  LIKE_NEW
+  USED
+  DAMAGED
+  MISSING_PARTS
+}
+
+enum ExchangeStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  COMPLETED
+  CANCELLED
+}
+
 // ── Phase 5 Enums ──────────────────────────────────────────
 
 enum EventOutboxStatus {
@@ -285,21 +324,24 @@ model PasswordResetToken {
 // ── Auth: Admin Users ──────────────────────────────────────
 
 model AdminUser {
-  id           String    @id @default(uuid())
-  email        String
-  passwordHash String    @map("password_hash")
-  firstName    String    @map("first_name")
-  lastName     String    @map("last_name")
-  status       AdminUserStatus @default(ACTIVE)
-  deletedAt    DateTime? @map("deleted_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id              String    @id @default(uuid())
+  email           String
+  passwordHash    String    @map("password_hash")
+  firstName       String    @map("first_name")
+  lastName        String    @map("last_name")
+  salesChannelId  String?   @map("sales_channel_id")
+  status          AdminUserStatus @default(ACTIVE)
+  deletedAt       DateTime? @map("deleted_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  sessions AdminSession[]
-  roles    AdminUserRole[]
+  salesChannel SalesChannel? @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+  sessions     AdminSession[]
+  roles        AdminUserRole[]
 
   @@unique([email, deletedAt], name: "admin_email_unique")
   @@index([email])
+  @@index([salesChannelId])
   @@map("admin_users")
 }
 
@@ -365,15 +407,20 @@ model AdminUserRole {
 // ── Store Settings ─────────────────────────────────────────
 
 model StoreSettings {
-  id        String   @id @default(uuid())
-  key       String   @unique
-  value     Json
-  group     String   @default("general")
-  isPublic  Boolean  @default(false) @map("is_public")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid())
+  key            String
+  value          Json
+  group          String   @default("general")
+  isPublic       Boolean  @default(false) @map("is_public")
+  salesChannelId String?  @map("sales_channel_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
+  salesChannel SalesChannel? @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+
+  @@unique([key, salesChannelId], name: "store_settings_key_channel_unique")
   @@index([group])
+  @@index([salesChannelId])
   @@map("store_settings")
 }
 
@@ -421,6 +468,7 @@ model Product {
   media             MediaAsset[]
   optionDefinitions OptionDefinition[]
   attributeValues   ProductAttributeValue[]
+  salesChannels     ProductSalesChannel[]
 
   @@unique([slug, deletedAt], name: "product_slug_unique")
   @@index([slug])
@@ -451,6 +499,7 @@ model ProductVariant {
   inventoryItem   InventoryItem?
   cartItems       CartItem[]
   orderItems      OrderItem[]
+  bundleItems     BundleItem[]
 
   @@unique([sku, deletedAt], name: "variant_sku_unique")
   @@index([productId])
@@ -488,9 +537,10 @@ model Category {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
-  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
-  children Category[] @relation("CategoryTree")
-  products ProductCategory[]
+  parent        Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children      Category[] @relation("CategoryTree")
+  products      ProductCategory[]
+  salesChannels CategorySalesChannel[]
 
   @@unique([slug, deletedAt], name: "category_slug_unique")
   @@index([slug])
@@ -507,7 +557,8 @@ model Collection {
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
-  products ProductCollection[]
+  products      ProductCollection[]
+  salesChannels CollectionSalesChannel[]
 
   @@unique([slug, deletedAt], name: "collection_slug_unique")
   @@index([slug])
@@ -634,8 +685,9 @@ model AttributeOption {
 model ProductAttributeValue {
   id                    String @id @default(uuid())
   productId             String @map("product_id")
-  attributeDefinitionId String @map("attribute_definition_id")
+  attributeDefinitionId String  @map("attribute_definition_id")
   value                 Json
+  isRequired            Boolean @default(false) @map("is_required")
 
   product             Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   attributeDefinition AttributeDefinition @relation(fields: [attributeDefinitionId], references: [id], onDelete: Cascade)
@@ -716,20 +768,25 @@ model Currency {
 }
 
 model PriceList {
-  id           String    @id @default(uuid())
-  name         String
-  description  String?
-  currencyCode String    @map("currency_code")
-  isDefault    Boolean   @default(false) @map("is_default")
-  priority     Int       @default(0)
-  startsAt     DateTime? @map("starts_at")
-  endsAt       DateTime? @map("ends_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  name           String
+  description    String?
+  currencyCode   String    @map("currency_code")
+  salesChannelId String?   @map("sales_channel_id")
+  isDefault      Boolean   @default(false) @map("is_default")
+  priority       Int       @default(0)
+  startsAt       DateTime? @map("starts_at")
+  endsAt         DateTime? @map("ends_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  currency Currency       @relation(fields: [currencyCode], references: [code])
-  prices   VariantPrice[]
+  currency     Currency      @relation(fields: [currencyCode], references: [code])
+  salesChannel SalesChannel? @relation("ChannelPriceLists", fields: [salesChannelId], references: [id], onDelete: SetNull)
+  prices       VariantPrice[]
 
+  defaultForChannel SalesChannel? @relation("DefaultPriceList")
+
+  @@index([salesChannelId])
   @@map("price_lists")
 }
 
@@ -784,6 +841,7 @@ model Discount {
   type                  DiscountType
   value                 Int
   scope                 DiscountScope @default(ORDER)
+  salesChannelId        String?       @map("sales_channel_id")
   minimumOrderAmount    Int?          @map("minimum_order_amount")
   maximumDiscountAmount Int?          @map("maximum_discount_amount")
   startsAt              DateTime?     @map("starts_at")
@@ -794,9 +852,11 @@ model Discount {
   createdAt             DateTime      @default(now()) @map("created_at")
   updatedAt             DateTime      @updatedAt @map("updated_at")
 
-  coupons Coupon[]
+  salesChannel SalesChannel? @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+  coupons      Coupon[]
 
   @@index([isActive])
+  @@index([salesChannelId])
   @@map("discounts")
 }
 
@@ -909,25 +969,28 @@ model InventoryMovement {
 // ── Cart ─────────────────────────────────────────────────
 
 model Cart {
-  id           String     @id @default(uuid())
-  token        String     @unique @default(uuid())
-  customerId   String?    @map("customer_id")
-  currencyCode String     @default("USD") @map("currency_code")
-  status       CartStatus @default(ACTIVE)
-  metadata     Json?
-  expiresAt    DateTime?  @map("expires_at")
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
+  id             String     @id @default(uuid())
+  token          String     @unique @default(uuid())
+  customerId     String?    @map("customer_id")
+  salesChannelId String?    @map("sales_channel_id")
+  currencyCode   String     @default("USD") @map("currency_code")
+  status         CartStatus @default(ACTIVE)
+  metadata       Json?
+  expiresAt      DateTime?  @map("expires_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
 
-  customer  Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  currency  Currency   @relation(fields: [currencyCode], references: [code])
-  items     CartItem[]
-  coupons   CartCoupon[]
-  checkouts Checkout[]
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesChannel SalesChannel? @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+  currency     Currency      @relation(fields: [currencyCode], references: [code])
+  items        CartItem[]
+  coupons      CartCoupon[]
+  checkouts    Checkout[]
 
   @@index([customerId])
   @@index([token])
   @@index([status])
+  @@index([salesChannelId])
   @@map("carts")
 }
 
@@ -1039,6 +1102,7 @@ model Checkout {
   id                String         @id @default(uuid())
   cartId            String         @map("cart_id")
   customerId        String?        @map("customer_id")
+  salesChannelId    String?        @map("sales_channel_id")
   email             String?
   shippingAddressId String?        @map("shipping_address_id")
   billingAddressId  String?        @map("billing_address_id")
@@ -1056,6 +1120,7 @@ model Checkout {
 
   cart            Cart              @relation(fields: [cartId], references: [id])
   customer        Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesChannel    SalesChannel?     @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
   shippingAddress AddressSnapshot?  @relation("CheckoutShippingAddress", fields: [shippingAddressId], references: [id])
   billingAddress  AddressSnapshot?  @relation("CheckoutBillingAddress", fields: [billingAddressId], references: [id])
   shippingMethod  ShippingMethod?   @relation(fields: [shippingMethodId], references: [id])
@@ -1063,6 +1128,7 @@ model Checkout {
 
   @@index([cartId])
   @@index([customerId])
+  @@index([salesChannelId])
   @@index([status, expiresAt])
   @@map("checkouts")
 }
@@ -1088,6 +1154,7 @@ model Order {
   id                 String      @id @default(uuid())
   number             String      @unique
   customerId         String?     @map("customer_id")
+  salesChannelId     String?     @map("sales_channel_id")
   email              String
   status             OrderStatus @default(PLACED)
   shippingAddressId  String      @map("shipping_address_id")
@@ -1106,6 +1173,7 @@ model Order {
   updatedAt          DateTime    @updatedAt @map("updated_at")
 
   customer        Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesChannel    SalesChannel?         @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
   shippingAddress OrderAddressSnapshot  @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
   billingAddress  OrderAddressSnapshot  @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
   items           OrderItem[]
@@ -1113,8 +1181,10 @@ model Order {
   paymentIntents  PaymentIntent[]
   refunds         Refund[]
   fulfillments    Fulfillment[]
+  returns         ReturnRequest[]
 
   @@index([customerId])
+  @@index([salesChannelId])
   @@index([status])
   @@index([placedAt])
   @@map("orders")
@@ -1138,6 +1208,7 @@ model OrderItem {
   order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant          ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: SetNull)
   fulfillmentItems FulfillmentItem[]
+  returnItems      ReturnItem[]
 
   @@index([orderId])
   @@map("order_items")
@@ -1190,8 +1261,8 @@ model PaymentIntent {
   transactions PaymentTransaction[]
   webhookLogs  PaymentWebhookLog[]
 
-  @@index([orderId])
-  @@index([externalId])
+  @@unique([provider, externalId])
+  @@index([orderId, status, createdAt])
   @@map("payment_intents")
 }
 
@@ -1210,7 +1281,7 @@ model PaymentTransaction {
   paymentIntent PaymentIntent @relation(fields: [paymentIntentId], references: [id], onDelete: Cascade)
   refunds       Refund[]
 
-  @@index([paymentIntentId])
+  @@index([paymentIntentId, type, status])
   @@map("payment_transactions")
 }
 
@@ -1229,14 +1300,14 @@ model Refund {
   order              Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
   paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: SetNull)
 
-  @@index([orderId])
+  @@index([orderId, status])
   @@map("refunds")
 }
 
 model PaymentWebhookLog {
   id              String                  @id @default(uuid())
   provider        String
-  providerEventId String                  @unique @map("provider_event_id")
+  providerEventId String                  @map("provider_event_id")
   eventType       String                  @map("event_type")
   payload         Json
   status          PaymentWebhookLogStatus @default(RECEIVED)
@@ -1247,7 +1318,7 @@ model PaymentWebhookLog {
 
   paymentIntent PaymentIntent? @relation(fields: [paymentIntentId], references: [id], onDelete: SetNull)
 
-  @@index([provider, providerEventId])
+  @@unique([provider, providerEventId])
   @@map("payment_webhook_log")
 }
 
@@ -1294,9 +1365,10 @@ model ShippingMethod {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  rates        ShippingRate[]
-  checkouts    Checkout[]
-  fulfillments Fulfillment[]
+  rates         ShippingRate[]
+  checkouts     Checkout[]
+  fulfillments  Fulfillment[]
+  salesChannels ShippingMethodSalesChannel[]
 
   @@map("shipping_methods")
 }
@@ -1483,4 +1555,248 @@ model NotificationLog {
 
   @@index([notificationMessageId])
   @@map("notification_logs")
+}
+
+// ── Phase 6: Returns & RMA ──────────────────────────────────────
+
+model ReturnRequest {
+  id             String              @id @default(uuid())
+  orderId        String              @map("order_id")
+  customerId     String?             @map("customer_id")
+  salesChannelId String?             @map("sales_channel_id")
+  status         ReturnRequestStatus @default(REQUESTED)
+  reason         String
+  adminNotes     String?             @map("admin_notes")
+  refundAmount   Int?                @map("refund_amount")
+  currencyCode   String?             @map("currency_code")
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime            @updatedAt @map("updated_at")
+
+  order        Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  salesChannel SalesChannel?    @relation(fields: [salesChannelId], references: [id], onDelete: SetNull)
+  items        ReturnItem[]
+  shipment     ReturnShipment?
+
+  @@index([orderId])
+  @@index([customerId])
+  @@index([salesChannelId])
+  @@index([status])
+  @@index([status, createdAt])
+  @@map("return_requests")
+}
+
+model ReturnItem {
+  id              String              @id @default(uuid())
+  returnRequestId String              @map("return_request_id")
+  orderItemId     String              @map("order_item_id")
+  quantity        Int
+  reason          ReturnItemReason
+  condition       ReturnItemCondition?
+  note            String?
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  orderItem     OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  restock       Restock?
+  exchange      Exchange?
+
+  @@index([returnRequestId])
+  @@index([orderItemId])
+  @@map("return_items")
+}
+
+model ReturnShipment {
+  id              String    @id @default(uuid())
+  returnRequestId String    @unique @map("return_request_id")
+  carrier         String
+  trackingNumber  String    @map("tracking_number")
+  shippedAt       DateTime? @map("shipped_at")
+  receivedAt      DateTime? @map("received_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  returnRequest ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+
+  @@map("return_shipments")
+}
+
+model Restock {
+  id           String   @id @default(uuid())
+  returnItemId String   @unique @map("return_item_id")
+  variantId    String   @map("variant_id")
+  warehouseId  String   @map("warehouse_id")
+  quantity     Int
+  restockedAt  DateTime @map("restocked_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  returnItem ReturnItem @relation(fields: [returnItemId], references: [id], onDelete: Cascade)
+
+  @@index([variantId])
+  @@index([warehouseId])
+  @@map("restocks")
+}
+
+model Exchange {
+  id             String         @id @default(uuid())
+  returnItemId   String         @unique @map("return_item_id")
+  newVariantId   String         @map("new_variant_id")
+  newOrderItemId String?        @map("new_order_item_id")
+  status         ExchangeStatus @default(PENDING)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  returnItem ReturnItem @relation(fields: [returnItemId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@map("exchanges")
+}
+
+// ── Bundles ─────────────────────────────────────────────────
+
+model Bundle {
+  id          String        @id @default(uuid())
+  name        String
+  slug        String
+  description String?
+  status      ProductStatus @default(DRAFT)
+  metadata    Json?
+  deletedAt   DateTime?     @map("deleted_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  items  BundleItem[]
+  prices BundlePrice[]
+
+  @@unique([slug, deletedAt], name: "bundle_slug_unique")
+  @@index([slug])
+  @@index([status])
+  @@map("bundles")
+}
+
+model BundleItem {
+  id        String @id @default(uuid())
+  bundleId  String @map("bundle_id")
+  variantId String @map("variant_id")
+  quantity  Int    @default(1)
+  position  Int    @default(0)
+
+  bundle  Bundle         @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, variantId])
+  @@index([variantId])
+  @@map("bundle_items")
+}
+
+model BundlePrice {
+  id           String @id @default(uuid())
+  bundleId     String @map("bundle_id")
+  currencyCode String @map("currency_code")
+  amount       Int
+
+  bundle Bundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+
+  @@unique([bundleId, currencyCode])
+  @@map("bundle_prices")
+}
+
+// ── Sales Channels ──────────────────────────────────────────
+
+model SalesChannel {
+  id                  String   @id @default(uuid())
+  name                String   @unique
+  slug                String   @unique
+  description         String?
+  defaultCurrencyCode String   @default("USD") @map("default_currency_code")
+  defaultLocale       String   @default("en-US") @map("default_locale")
+  defaultPriceListId  String?  @unique @map("default_price_list_id")
+  isActive            Boolean  @default(true) @map("is_active")
+  metadata            Json?
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  defaultPriceList PriceList? @relation("DefaultPriceList", fields: [defaultPriceListId], references: [id])
+  apiKeys          SalesChannelApiKey[]
+  products         ProductSalesChannel[]
+  categories       CategorySalesChannel[]
+  collections      CollectionSalesChannel[]
+  shippingMethods  ShippingMethodSalesChannel[]
+  priceLists       PriceList[]      @relation("ChannelPriceLists")
+  discounts        Discount[]
+  carts            Cart[]
+  checkouts        Checkout[]
+  orders           Order[]
+  returns          ReturnRequest[]
+  adminUsers       AdminUser[]
+  storeSettings    StoreSettings[]
+
+  @@map("sales_channels")
+}
+
+// ── Sales Channel Join Tables ─────────────────────────────────
+
+model ProductSalesChannel {
+  productId      String @map("product_id")
+  salesChannelId String @map("sales_channel_id")
+
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  salesChannel SalesChannel @relation(fields: [salesChannelId], references: [id], onDelete: Cascade)
+
+  @@id([productId, salesChannelId])
+  @@index([salesChannelId])
+  @@map("product_sales_channels")
+}
+
+model CategorySalesChannel {
+  categoryId     String @map("category_id")
+  salesChannelId String @map("sales_channel_id")
+
+  category     Category     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  salesChannel SalesChannel @relation(fields: [salesChannelId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, salesChannelId])
+  @@index([salesChannelId])
+  @@map("category_sales_channels")
+}
+
+model CollectionSalesChannel {
+  collectionId   String @map("collection_id")
+  salesChannelId String @map("sales_channel_id")
+
+  collection   Collection   @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  salesChannel SalesChannel @relation(fields: [salesChannelId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, salesChannelId])
+  @@index([salesChannelId])
+  @@map("collection_sales_channels")
+}
+
+model ShippingMethodSalesChannel {
+  shippingMethodId String @map("shipping_method_id")
+  salesChannelId   String @map("sales_channel_id")
+
+  shippingMethod ShippingMethod @relation(fields: [shippingMethodId], references: [id], onDelete: Cascade)
+  salesChannel   SalesChannel   @relation(fields: [salesChannelId], references: [id], onDelete: Cascade)
+
+  @@id([shippingMethodId, salesChannelId])
+  @@index([salesChannelId])
+  @@map("shipping_method_sales_channels")
+}
+
+model SalesChannelApiKey {
+  id             String    @id @default(uuid())
+  salesChannelId String    @map("sales_channel_id")
+  keyPrefix      String    @map("key_prefix") @db.VarChar(8)
+  keyHash        String    @unique @map("key_hash")
+  label          String?
+  isActive       Boolean   @default(true) @map("is_active")
+  lastUsedAt     DateTime? @map("last_used_at")
+  expiresAt      DateTime? @map("expires_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  salesChannel SalesChannel @relation(fields: [salesChannelId], references: [id], onDelete: Cascade)
+
+  @@index([salesChannelId])
+  @@map("sales_channel_api_keys")
 }

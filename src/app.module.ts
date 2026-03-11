@@ -16,6 +16,7 @@ import { AppLoggerModule } from './common/logger/index.js';
 import { HealthModule } from './common/health/index.js';
 import { RequestIdMiddleware } from './common/logger/request-id.middleware.js';
 import { AuthGuard } from './common/guards/auth.guard.js';
+import { SalesChannelGuard } from './common/guards/sales-channel.guard.js';
 import { RolesGuard } from './common/guards/roles.guard.js';
 import { GqlThrottlerGuard } from './common/guards/gql-throttler.guard.js';
 import { GraphQLExceptionFilter } from './common/errors/graphql-exception.filter.js';
@@ -37,6 +38,7 @@ import { EventsModule } from './modules/events/index.js';
 import { NotificationsModule } from './modules/notifications/index.js';
 import { SearchIndexingModule } from './modules/search-indexing/index.js';
 import { SettingsModule } from './modules/settings/index.js';
+import { SalesChannelModule } from './modules/sales-channel/index.js';
 
 @Module({
   imports: [
@@ -81,9 +83,11 @@ import { SettingsModule } from './modules/settings/index.js';
     NotificationsModule,
     SearchIndexingModule,
     SettingsModule,
+    SalesChannelModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: SalesChannelGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_GUARD, useClass: GqlThrottlerGuard },
     { provide: APP_FILTER, useClass: GraphQLExceptionFilter },

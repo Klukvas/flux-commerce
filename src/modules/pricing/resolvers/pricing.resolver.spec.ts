@@ -125,9 +125,7 @@ describe('PricingResolver', () => {
         decimalPlaces: 2,
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ currency: mockCurrency }),
-      );
+      expect(result).toEqual(expect.objectContaining({ currency: mockCurrency }));
     });
 
     it('returns validation error for invalid code length', async () => {
@@ -142,9 +140,7 @@ describe('PricingResolver', () => {
         expect.objectContaining({
           message: 'Validation failed',
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'code' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'code' })]),
         }),
       );
       expect(currenciesService.create).not.toHaveBeenCalled();
@@ -181,9 +177,7 @@ describe('PricingResolver', () => {
     });
 
     it('returns validation error on PricingError from service', async () => {
-      currenciesService.create.mockRejectedValue(
-        new PricingError('Currency USD already exists'),
-      );
+      currenciesService.create.mockRejectedValue(new PricingError('Currency USD already exists'));
 
       const result = await resolver.createCurrency({
         code: 'USD',
@@ -215,6 +209,102 @@ describe('PricingResolver', () => {
     });
   });
 
+  // ── updateCurrency mutation ──────────────────────────────
+
+  describe('updateCurrency', () => {
+    it('returns updated currency on valid input', async () => {
+      const updated = { ...mockCurrency, name: 'Updated Dollar' };
+      currenciesService.update.mockResolvedValue(updated as never);
+
+      const result = await resolver.updateCurrency('USD', {
+        name: 'Updated Dollar',
+      } as never);
+
+      expect(result).toEqual(expect.objectContaining({ currency: updated }));
+    });
+
+    it('returns NOT_FOUND when currency does not exist', async () => {
+      currenciesService.update.mockResolvedValue(null);
+
+      const result = await resolver.updateCurrency('XXX', {
+        name: 'Unknown',
+      } as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          message: 'Currency not found',
+          code: 'NOT_FOUND',
+          entity: 'Currency',
+          entityId: 'XXX',
+        }),
+      );
+    });
+
+    it('returns validation error for invalid update data', async () => {
+      const result = await resolver.updateCurrency('USD', {
+        decimalPlaces: 10,
+      } as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          code: 'VALIDATION_ERROR',
+        }),
+      );
+      expect(currenciesService.update).not.toHaveBeenCalled();
+    });
+
+    it('returns validation error on PricingError from service', async () => {
+      currenciesService.update.mockRejectedValue(new PricingError('Currency update failed'));
+
+      const result = await resolver.updateCurrency('USD', {
+        name: 'Updated',
+      } as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          message: 'Currency update failed',
+          code: 'VALIDATION_ERROR',
+          fields: [{ field: 'code', message: 'Currency update failed' }],
+        }),
+      );
+    });
+
+    it('rethrows non-PricingError', async () => {
+      currenciesService.update.mockRejectedValue(new Error('DB error'));
+
+      await expect(resolver.updateCurrency('USD', { name: 'Updated' } as never)).rejects.toThrow(
+        'DB error',
+      );
+    });
+  });
+
+  // ── deleteCurrency mutation ─────────────────────────────
+
+  describe('deleteCurrency', () => {
+    it('returns success when deleted', async () => {
+      currenciesService.delete.mockResolvedValue(true);
+
+      const result = await resolver.deleteCurrency('USD');
+
+      expect(result).toEqual({ success: true });
+    });
+
+    it('returns NOT_FOUND when currency does not exist', async () => {
+      currenciesService.delete.mockResolvedValue(false);
+
+      const result = await resolver.deleteCurrency('XXX');
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          message: 'Currency not found',
+          code: 'NOT_FOUND',
+          entity: 'Currency',
+          entityId: 'XXX',
+        }),
+      );
+    });
+  });
+
   // ── priceLists query ──────────────────────────────────────
 
   describe('priceLists', () => {
@@ -238,9 +328,7 @@ describe('PricingResolver', () => {
         currencyCode: 'USD',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ priceList: mockPriceList }),
-      );
+      expect(result).toEqual(expect.objectContaining({ priceList: mockPriceList }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -252,9 +340,7 @@ describe('PricingResolver', () => {
       expect(result).toEqual(
         expect.objectContaining({
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'name' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'name' })]),
         }),
       );
       expect(priceListsService.create).not.toHaveBeenCalled();
@@ -286,9 +372,7 @@ describe('PricingResolver', () => {
         currencyCode: 'USD',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ priceList: updated }),
-      );
+      expect(result).toEqual(expect.objectContaining({ priceList: updated }));
     });
 
     it('returns NOT_FOUND when price list does not exist', async () => {
@@ -359,7 +443,7 @@ describe('PricingResolver', () => {
 
       const result = await resolver.discounts(undefined);
 
-      expect(discountsService.findAll).toHaveBeenCalledWith(undefined);
+      expect(discountsService.findAll).toHaveBeenCalledWith(undefined, undefined);
       expect(result).toEqual([mockDiscount]);
     });
 
@@ -368,7 +452,7 @@ describe('PricingResolver', () => {
 
       await resolver.discounts(true);
 
-      expect(discountsService.findAll).toHaveBeenCalledWith(true);
+      expect(discountsService.findAll).toHaveBeenCalledWith(true, undefined);
     });
   });
 
@@ -384,9 +468,7 @@ describe('PricingResolver', () => {
         value: 10,
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ discount: mockDiscount }),
-      );
+      expect(result).toEqual(expect.objectContaining({ discount: mockDiscount }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -399,9 +481,7 @@ describe('PricingResolver', () => {
       expect(result).toEqual(
         expect.objectContaining({
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'name' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'name' })]),
         }),
       );
     });
@@ -446,9 +526,7 @@ describe('PricingResolver', () => {
         name: 'Updated',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ discount: updated }),
-      );
+      expect(result).toEqual(expect.objectContaining({ discount: updated }));
     });
 
     it('returns NOT_FOUND when discount does not exist', async () => {
@@ -533,9 +611,7 @@ describe('PricingResolver', () => {
         code: 'SAVE10',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ coupon: mockCoupon }),
-      );
+      expect(result).toEqual(expect.objectContaining({ coupon: mockCoupon }));
     });
 
     it('returns validation error for empty code', async () => {
@@ -547,9 +623,7 @@ describe('PricingResolver', () => {
       expect(result).toEqual(
         expect.objectContaining({
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'code' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'code' })]),
         }),
       );
       expect(couponsService.create).not.toHaveBeenCalled();
@@ -609,9 +683,7 @@ describe('PricingResolver', () => {
       const result = await resolver.deactivateCoupon('cpn-1');
 
       expect(couponsService.deactivate).toHaveBeenCalledWith('cpn-1');
-      expect(result).toEqual(
-        expect.objectContaining({ coupon: deactivated }),
-      );
+      expect(result).toEqual(expect.objectContaining({ coupon: deactivated }));
     });
 
     it('returns NOT_FOUND when coupon does not exist', async () => {
@@ -642,9 +714,7 @@ describe('PricingResolver', () => {
         amount: 2500,
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ variantPrice: mockVariantPrice }),
-      );
+      expect(result).toEqual(expect.objectContaining({ variantPrice: mockVariantPrice }));
     });
 
     it('returns validation error for invalid currency code', async () => {
@@ -761,9 +831,7 @@ describe('PricingResolver', () => {
 
       const result = await resolver.taxRates();
 
-      expect(result).toEqual([
-        expect.objectContaining({ rate: 0.08 }),
-      ]);
+      expect(result).toEqual([expect.objectContaining({ rate: 0.08 })]);
     });
   });
 
@@ -777,9 +845,7 @@ describe('PricingResolver', () => {
         name: 'Standard',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ taxCategory: mockTaxCategory }),
-      );
+      expect(result).toEqual(expect.objectContaining({ taxCategory: mockTaxCategory }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -790,18 +856,14 @@ describe('PricingResolver', () => {
       expect(result).toEqual(
         expect.objectContaining({
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'name' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'name' })]),
         }),
       );
       expect(taxService.createCategory).not.toHaveBeenCalled();
     });
 
     it('returns validation error on PricingError from service', async () => {
-      taxService.createCategory.mockRejectedValue(
-        new PricingError('Tax category already exists'),
-      );
+      taxService.createCategory.mockRejectedValue(new PricingError('Tax category already exists'));
 
       const result = await resolver.createTaxCategory({
         name: 'Standard',
@@ -819,9 +881,9 @@ describe('PricingResolver', () => {
     it('rethrows non-PricingError', async () => {
       taxService.createCategory.mockRejectedValue(new Error('Connection lost'));
 
-      await expect(
-        resolver.createTaxCategory({ name: 'Standard' } as never),
-      ).rejects.toThrow('Connection lost');
+      await expect(resolver.createTaxCategory({ name: 'Standard' } as never)).rejects.toThrow(
+        'Connection lost',
+      );
     });
   });
 
@@ -836,9 +898,7 @@ describe('PricingResolver', () => {
         countryCodes: ['US'],
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ taxZone: mockTaxZone }),
-      );
+      expect(result).toEqual(expect.objectContaining({ taxZone: mockTaxZone }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -882,9 +942,7 @@ describe('PricingResolver', () => {
         rate: 0.08,
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ taxRate: mockTaxRate }),
-      );
+      expect(result).toEqual(expect.objectContaining({ taxRate: mockTaxRate }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -934,9 +992,7 @@ describe('PricingResolver', () => {
     });
 
     it('returns validation error on PricingError from service', async () => {
-      taxService.createRate.mockRejectedValue(
-        new PricingError('Tax category not found'),
-      );
+      taxService.createRate.mockRejectedValue(new PricingError('Tax category not found'));
 
       const result = await resolver.createTaxRate({
         taxCategoryId: 'tc-1',

@@ -54,7 +54,7 @@ describe('SettingsResolver', () => {
 
       const result = await resolver.allSettings(100);
 
-      expect(settingsService.getAll).toHaveBeenCalledWith(100);
+      expect(settingsService.getAll).toHaveBeenCalledWith(100, undefined);
       expect(result).toEqual([mockSetting]);
     });
 
@@ -63,7 +63,7 @@ describe('SettingsResolver', () => {
 
       await resolver.allSettings(50);
 
-      expect(settingsService.getAll).toHaveBeenCalledWith(50);
+      expect(settingsService.getAll).toHaveBeenCalledWith(50, undefined);
     });
 
     it('uses default limit when undefined', async () => {
@@ -71,7 +71,7 @@ describe('SettingsResolver', () => {
 
       await resolver.allSettings(undefined);
 
-      expect(settingsService.getAll).toHaveBeenCalledWith(100);
+      expect(settingsService.getAll).toHaveBeenCalledWith(100, undefined);
     });
   });
 
@@ -83,7 +83,7 @@ describe('SettingsResolver', () => {
 
       const result = await resolver.settingsByGroup('general', 100);
 
-      expect(settingsService.getByGroup).toHaveBeenCalledWith('general', 100);
+      expect(settingsService.getByGroup).toHaveBeenCalledWith('general', 100, undefined);
       expect(result).toEqual([mockSetting]);
     });
 
@@ -92,7 +92,7 @@ describe('SettingsResolver', () => {
 
       await resolver.settingsByGroup('payment', undefined);
 
-      expect(settingsService.getByGroup).toHaveBeenCalledWith('payment', 100);
+      expect(settingsService.getByGroup).toHaveBeenCalledWith('payment', 100, undefined);
     });
   });
 
@@ -114,6 +114,7 @@ describe('SettingsResolver', () => {
         'My Store',
         'general',
         true,
+        undefined,
       );
       expect(result).toEqual(mockSetting);
     });
@@ -131,6 +132,7 @@ describe('SettingsResolver', () => {
         'Test',
         'general',
         false,
+        undefined,
       );
     });
 
@@ -154,7 +156,7 @@ describe('SettingsResolver', () => {
 
       const result = await resolver.deleteSetting('store.name');
 
-      expect(settingsService.delete).toHaveBeenCalledWith('store.name');
+      expect(settingsService.delete).toHaveBeenCalledWith('store.name', undefined);
       expect(result).toBe(true);
     });
   });

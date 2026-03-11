@@ -1,13 +1,26 @@
 import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { Inject } from '@nestjs/common';
 import { FulfillmentStatus } from '@prisma/client';
 import { z } from 'zod';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { CurrentChannel } from '../../../common/decorators/current-channel.decorator.js';
+import type { CachedChannelData } from '../../../common/graphql/gql-context.type.js';
+import { getEffectiveChannelId } from '../../../common/utils/channel-scope.js';
+import { CarrierError } from '../../../common/errors/carrier.error.js';
 import { ShippingZoneModel } from '../models/shipping-zone.model.js';
 import { ShippingMethodModel } from '../models/shipping-method.model.js';
 import { ShippingRateModel } from '../models/shipping-rate.model.js';
 import { ShippingMethodQuote } from '../models/shipping-method-quote.model.js';
 import '../models/shipping-enums.js';
+import {
+  CarrierCityModel,
+  CarrierWarehouseModel,
+  CarrierRateModel,
+  TrackingResultModel,
+  CreateShipmentPayload,
+} from '../models/carrier.model.js';
 import {
   CreateShippingZonePayload,
   CreateShippingMethodPayload,
@@ -31,16 +44,35 @@ import {
   CreateFulfillmentInput,
   createFulfillmentSchema,
 } from '../dto/create-fulfillment.input.js';
+import {
+  SearchCitiesInput,
+  searchCitiesSchema,
+  SearchWarehousesInput,
+  searchWarehousesSchema,
+  GetCarrierRatesInput,
+  getCarrierRatesSchema,
+  CreateShipmentInput,
+  createShipmentSchema,
+} from '../dto/carrier-inputs.js';
 import { ShippingZonesService } from '../services/shipping-zones.service.js';
 import { ShippingMethodsService } from '../services/shipping-methods.service.js';
 import { ShippingRatesService } from '../services/shipping-rates.service.js';
 import { FulfillmentsService, FulfillmentError } from '../services/fulfillments.service.js';
+import {
+  CARRIER_PROVIDER_REGISTRY,
+  type CarrierProviderRegistry,
+} from '../adapters/carrier-provider.interface.js';
 
 const availableShippingMethodsSchema = z.object({
   countryCode: z.string().length(2),
   currencyCode: z.string().length(3),
   subtotal: z.number().int().nonnegative(),
   stateCode: z.string().optional(),
+});
+
+const trackShipmentSchema = z.object({
+  carrier: z.string().min(1),
+  trackingNumber: z.string().min(1),
 });
 
 @Resolver()
@@ -50,6 +82,8 @@ export class ShippingResolver {
     private readonly methods: ShippingMethodsService,
     private readonly rates: ShippingRatesService,
     private readonly fulfillments: FulfillmentsService,
+    @Inject(CARRIER_PROVIDER_REGISTRY)
+    private readonly carrierRegistry: CarrierProviderRegistry,
   ) {}
 
   // ── Queries ──────────────────────────────────────────────────
@@ -61,6 +95,7 @@ export class ShippingResolver {
     @Args('subtotal', { type: () => Int }) subtotal: number,
     @Args('currencyCode') currencyCode: string,
     @Args('stateCode', { nullable: true }) stateCode?: string,
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<ShippingMethodQuote[]> {
     const validation = availableShippingMethodsSchema.safeParse({
       countryCode,
@@ -75,6 +110,7 @@ export class ShippingResolver {
       validation.data.stateCode,
       validation.data.subtotal,
       validation.data.currencyCode,
+      channel?.id,
     ) as Promise<ShippingMethodQuote[]>;
   }
 
@@ -92,8 +128,75 @@ export class ShippingResolver {
 
   @Roles('admin', 'superadmin')
   @Query(() => [ShippingRateModel])
-  async shippingRates(): Promise<ShippingRateModel[]> {
-    return this.rates.findAll() as Promise<ShippingRateModel[]>;
+  async shippingRates(
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<ShippingRateModel[]> {
+    const channelId = getEffectiveChannelId(user, channel?.id);
+    return this.rates.findAll(channelId) as Promise<ShippingRateModel[]>;
+  }
+
+  // ── Carrier Queries ────────────────────────────────────────────
+
+  @Public()
+  @Query(() => [CarrierCityModel])
+  async searchCarrierCities(@Args('input') input: SearchCitiesInput): Promise<CarrierCityModel[]> {
+    const validation = searchCitiesSchema.safeParse(input);
+    if (!validation.success) return [];
+    if (!this.carrierRegistry.has(validation.data.carrier)) return [];
+
+    const adapter = this.carrierRegistry.get(validation.data.carrier);
+    const cities = await adapter.searchCities(validation.data.query);
+    return cities as CarrierCityModel[];
+  }
+
+  @Public()
+  @Query(() => [CarrierWarehouseModel])
+  async searchCarrierWarehouses(
+    @Args('input') input: SearchWarehousesInput,
+  ): Promise<CarrierWarehouseModel[]> {
+    const validation = searchWarehousesSchema.safeParse(input);
+    if (!validation.success) return [];
+    if (!this.carrierRegistry.has(validation.data.carrier)) return [];
+
+    const adapter = this.carrierRegistry.get(validation.data.carrier);
+    const warehouses = await adapter.searchWarehouses(
+      validation.data.cityRef,
+      validation.data.query,
+    );
+    return warehouses as CarrierWarehouseModel[];
+  }
+
+  @Roles('admin', 'superadmin')
+  @Query(() => [CarrierRateModel])
+  async getCarrierRates(@Args('input') input: GetCarrierRatesInput): Promise<CarrierRateModel[]> {
+    const validation = getCarrierRatesSchema.safeParse(input);
+    if (!validation.success) return [];
+
+    const adapter = this.carrierRegistry.get(validation.data.carrier);
+    const rates = await adapter.getRates({
+      citySenderRef: validation.data.citySenderRef,
+      cityRecipientRef: validation.data.cityRecipientRef,
+      weight: validation.data.weight,
+      cost: validation.data.cost,
+      seatsAmount: validation.data.seatsAmount,
+    });
+    return rates as CarrierRateModel[];
+  }
+
+  @Roles('admin', 'superadmin')
+  @Query(() => TrackingResultModel)
+  async trackShipment(
+    @Args('carrier') carrier: string,
+    @Args('trackingNumber') trackingNumber: string,
+  ): Promise<TrackingResultModel> {
+    const validation = trackShipmentSchema.safeParse({ carrier, trackingNumber });
+    if (!validation.success) {
+      throw new CarrierError('Invalid tracking parameters');
+    }
+
+    const adapter = this.carrierRegistry.get(validation.data.carrier);
+    return adapter.trackShipment(validation.data.trackingNumber) as Promise<TrackingResultModel>;
   }
 
   // ── Mutations ────────────────────────────────────────────────
@@ -214,6 +317,57 @@ export class ShippingResolver {
           code: 'NOT_FOUND',
           entity: 'Fulfillment',
           entityId: fulfillmentId,
+        };
+      }
+      throw error;
+    }
+  }
+
+  // ── Carrier Mutations ──────────────────────────────────────────
+
+  @Roles('admin', 'superadmin')
+  @Mutation(() => CreateShipmentPayload)
+  async createShipment(
+    @Args('input') input: CreateShipmentInput,
+  ): Promise<typeof CreateShipmentPayload> {
+    const validation = createShipmentSchema.safeParse(input);
+    if (!validation.success) {
+      return {
+        message: 'Validation failed',
+        code: 'VALIDATION_ERROR',
+        fields: validation.error.issues.map((i) => ({
+          field: i.path.join('.'),
+          message: i.message,
+        })),
+      };
+    }
+
+    try {
+      const adapter = this.carrierRegistry.get(validation.data.carrier);
+      const result = await adapter.createShipment({
+        senderRef: validation.data.senderRef ?? '',
+        recipientName: validation.data.recipientName,
+        recipientPhone: validation.data.recipientPhone,
+        cityRecipientRef: validation.data.cityRecipientRef,
+        warehouseRecipientRef: validation.data.warehouseRecipientRef,
+        weight: validation.data.weight,
+        cost: validation.data.cost,
+        description: validation.data.description,
+        payerType: validation.data.payerType,
+      });
+
+      return {
+        trackingNumber: result.trackingNumber,
+        estimatedDeliveryDate: result.estimatedDeliveryDate,
+        cost: result.cost,
+      } as typeof CreateShipmentPayload;
+    } catch (error) {
+      if (error instanceof CarrierError) {
+        return {
+          message: error.message,
+          code: 'NOT_FOUND',
+          entity: 'Carrier',
+          entityId: validation.data.carrier,
         };
       }
       throw error;

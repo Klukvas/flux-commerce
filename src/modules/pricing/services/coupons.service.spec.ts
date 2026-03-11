@@ -21,6 +21,7 @@ describe('CouponsService', () => {
 
   const mockDiscount = {
     isActive: true,
+    salesChannelId: null as string | null,
     startsAt: null as Date | null,
     endsAt: null as Date | null,
     minimumOrderAmount: null as number | null,
@@ -271,6 +272,68 @@ describe('CouponsService', () => {
 
       const result = await service.validateCoupon('SAVE20');
       expect(result).toEqual(couponWithMinimum);
+    });
+
+    it('should reject coupon when discount belongs to different channel', async () => {
+      const couponWithChannelDiscount = {
+        ...mockCoupon,
+        discount: { ...mockDiscount, salesChannelId: 'ch-A' },
+      };
+      (prisma.coupon.findUnique as jest.Mock).mockResolvedValue(couponWithChannelDiscount);
+
+      await expect(service.validateCoupon('SAVE20', undefined, 'ch-B')).rejects.toThrow(
+        CouponError,
+      );
+      await expect(service.validateCoupon('SAVE20', undefined, 'ch-B')).rejects.toThrow(
+        'Coupon is not available for this channel',
+      );
+    });
+
+    it('should accept coupon when discount belongs to same channel', async () => {
+      const couponWithChannelDiscount = {
+        ...mockCoupon,
+        discount: { ...mockDiscount, salesChannelId: 'ch-A' },
+      };
+      (prisma.coupon.findUnique as jest.Mock).mockResolvedValue(couponWithChannelDiscount);
+
+      const result = await service.validateCoupon('SAVE20', undefined, 'ch-A');
+      expect(result).toEqual(couponWithChannelDiscount);
+    });
+
+    it('should accept coupon when discount is global (null salesChannelId)', async () => {
+      const globalCoupon = {
+        ...mockCoupon,
+        discount: { ...mockDiscount, salesChannelId: null },
+      };
+      (prisma.coupon.findUnique as jest.Mock).mockResolvedValue(globalCoupon);
+
+      const result = await service.validateCoupon('SAVE20', undefined, 'ch-B');
+      expect(result).toEqual(globalCoupon);
+    });
+
+    it('should reject coupon when discount is channel-scoped but no channelId provided', async () => {
+      const channelScopedCoupon = {
+        ...mockCoupon,
+        discount: { ...mockDiscount, salesChannelId: 'ch-A' },
+      };
+      (prisma.coupon.findUnique as jest.Mock).mockResolvedValue(channelScopedCoupon);
+
+      await expect(service.validateCoupon('SAVE20')).rejects.toThrow(CouponError);
+      await expect(service.validateCoupon('SAVE20')).rejects.toThrow(
+        'Coupon is not available for this channel',
+      );
+    });
+
+    it('should reject coupon when discount salesChannelId is non-null but channelId undefined', async () => {
+      const channelScopedCoupon = {
+        ...mockCoupon,
+        discount: { ...mockDiscount, salesChannelId: 'ch-A' },
+      };
+      (prisma.coupon.findUnique as jest.Mock).mockResolvedValue(channelScopedCoupon);
+
+      // Passing undefined explicitly should fail-closed (blocked) because
+      // discount.salesChannelId is non-null and no matching channelId was provided
+      await expect(service.validateCoupon('SAVE20', 5000, undefined)).rejects.toThrow(CouponError);
     });
   });
 

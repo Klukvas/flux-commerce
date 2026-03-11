@@ -1,6 +1,10 @@
-import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, ResolveField, Parent, Int } from '@nestjs/graphql';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { CurrentChannel } from '../../../common/decorators/current-channel.decorator.js';
+import type { CachedChannelData } from '../../../common/graphql/gql-context.type.js';
+import { getEffectiveChannelId } from '../../../common/utils/channel-scope.js';
 import { CategoryModel } from '../models/category.model.js';
 import {
   CreateCategoryPayload,
@@ -15,24 +19,44 @@ import { CategoriesService, CatalogError } from '../services/categories.service.
 export class CategoriesResolver {
   constructor(private readonly categoriesService: CategoriesService) {}
 
+  @ResolveField(() => Int)
+  productCount(@Parent() category: CategoryModel & { _count?: { products: number } }): number {
+    return category._count?.products ?? 0;
+  }
+
   @Public()
   @Query(() => [CategoryModel])
   async categories(
     @Args('parentId', { nullable: true }) parentId?: string,
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<CategoryModel[]> {
-    return this.categoriesService.findAll(parentId) as Promise<CategoryModel[]>;
+    return this.categoriesService.findAll(parentId, channel?.id) as Promise<CategoryModel[]>;
   }
 
   @Public()
   @Query(() => CategoryModel, { nullable: true })
-  async category(@Args('slug') slug: string): Promise<CategoryModel | null> {
-    return this.categoriesService.findBySlug(slug) as Promise<CategoryModel | null>;
+  async category(
+    @Args('slug') slug: string,
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<CategoryModel | null> {
+    return this.categoriesService.findBySlug(slug, channel?.id) as Promise<CategoryModel | null>;
+  }
+
+  @Public()
+  @Query(() => CategoryModel, { nullable: true })
+  async categoryById(
+    @Args('id') id: string,
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<CategoryModel | null> {
+    return this.categoriesService.findById(id, channel?.id) as Promise<CategoryModel | null>;
   }
 
   @Roles('admin', 'superadmin')
   @Mutation(() => CreateCategoryPayload)
   async createCategory(
     @Args('input') input: CreateCategoryInput,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<typeof CreateCategoryPayload> {
     const validation = createCategorySchema.safeParse(input);
     if (!validation.success) {
@@ -46,8 +70,10 @@ export class CategoriesResolver {
       };
     }
 
+    const channelId = getEffectiveChannelId(user, channel?.id);
+
     try {
-      const category = await this.categoriesService.create(validation.data);
+      const category = await this.categoriesService.create(validation.data, channelId);
       return { category: category as unknown as CategoryModel };
     } catch (error) {
       if (error instanceof CatalogError) {
@@ -66,6 +92,8 @@ export class CategoriesResolver {
   async updateCategory(
     @Args('id') id: string,
     @Args('input') input: UpdateCategoryInput,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<typeof UpdateCategoryPayload> {
     const validation = updateCategorySchema.safeParse(input);
     if (!validation.success) {
@@ -79,8 +107,10 @@ export class CategoriesResolver {
       };
     }
 
+    const channelId = getEffectiveChannelId(user, channel?.id);
+
     try {
-      const result = await this.categoriesService.update(id, validation.data);
+      const result = await this.categoriesService.update(id, validation.data, channelId);
       if (!result) {
         return {
           message: 'Category not found',
@@ -104,9 +134,15 @@ export class CategoriesResolver {
 
   @Roles('admin', 'superadmin')
   @Mutation(() => DeleteCategoryPayload)
-  async deleteCategory(@Args('id') id: string): Promise<typeof DeleteCategoryPayload> {
+  async deleteCategory(
+    @Args('id') id: string,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<typeof DeleteCategoryPayload> {
+    const channelId = getEffectiveChannelId(user, channel?.id);
+
     try {
-      const result = await this.categoriesService.delete(id);
+      const result = await this.categoriesService.delete(id, channelId);
       if (!result) {
         return {
           message: 'Category not found',

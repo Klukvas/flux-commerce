@@ -6,5 +6,8 @@ export { InsufficientStockError } from './insufficient-stock.error.js';
 export { CheckoutError, type CheckoutErrorReason } from './checkout.error.js';
 export { OrderStateError } from './order-state.error.js';
 export { PaymentError } from './payment.error.js';
+export { ReturnStateError } from './return-state.error.js';
+export { CarrierError } from './carrier.error.js';
+export { SalesChannelError } from './sales-channel.error.js';
 export { UserError } from './user-error.interface.js';
 export { GraphQLExceptionFilter } from './graphql-exception.filter.js';

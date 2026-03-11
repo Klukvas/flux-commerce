@@ -48,7 +48,7 @@ describe('OrdersResolver', () => {
 
       const result = await resolver.order('order-1', mockUser);
 
-      expect(ordersService.findById).toHaveBeenCalledWith('order-1');
+      expect(ordersService.findById).toHaveBeenCalledWith('order-1', undefined);
       expect(result).toEqual(mockOrder);
     });
 
@@ -83,6 +83,7 @@ describe('OrdersResolver', () => {
         20,
         undefined,
         undefined,
+        undefined,
       );
       expect(result.edges).toHaveLength(1);
       expect(result.edges[0].cursor).toBe(encodeCursor('order-1'));
@@ -104,6 +105,7 @@ describe('OrdersResolver', () => {
         100,
         undefined,
         undefined,
+        undefined,
       );
     });
 
@@ -121,6 +123,7 @@ describe('OrdersResolver', () => {
         10,
         'cursor-abc',
         'PLACED',
+        undefined,
       );
     });
   });
@@ -155,6 +158,7 @@ describe('OrdersResolver', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
       );
     });
 
@@ -182,6 +186,7 @@ describe('OrdersResolver', () => {
         'PAID',
         dateFrom,
         dateTo,
+        undefined,
       );
     });
   });
@@ -218,9 +223,7 @@ describe('OrdersResolver', () => {
         expect.objectContaining({
           message: 'Validation failed',
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'orderId' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'orderId' })]),
         }),
       );
       expect(ordersService.cancel).not.toHaveBeenCalled();
@@ -228,11 +231,9 @@ describe('OrdersResolver', () => {
 
     it('returns ORDER_STATE_ERROR on OrderStateError', async () => {
       ordersService.cancel.mockRejectedValue(
-        new OrderStateError(
-          'Cannot cancel order in COMPLETED status',
-          'COMPLETED',
-          ['PARTIALLY_REFUNDED'],
-        ),
+        new OrderStateError('Cannot cancel order in COMPLETED status', 'COMPLETED', [
+          'PARTIALLY_REFUNDED',
+        ]),
       );
 
       const result = await resolver.cancelOrder(
@@ -267,6 +268,7 @@ describe('OrdersResolver', () => {
         '550e8400-e29b-41d4-a716-446655440000',
         undefined,
         'admin@example.com',
+        undefined,
       );
     });
 

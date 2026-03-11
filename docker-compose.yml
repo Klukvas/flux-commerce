@@ -2,7 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine
     ports:
-      - '5432:5432'
+      - '5433:5432'
     environment:
       POSTGRES_USER: efluxcom
       POSTGRES_PASSWORD: efluxcom
@@ -50,6 +50,7 @@ services:
     environment:
       MINIO_ROOT_USER: efluxcom
       MINIO_ROOT_PASSWORD: efluxcom123
+      MINIO_API_CORS_ALLOW_ORIGIN: 'http://localhost:3001,http://localhost:3000'
     volumes:
       - minio_data:/data
     command: server /data --console-address ":9001"
@@ -66,10 +67,11 @@ services:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
+      set -e;
       mc alias set local http://minio:9000 efluxcom efluxcom123;
       mc mb local/efluxcom-media --ignore-existing;
       mc anonymous set download local/efluxcom-media;
-      exit 0;
+      echo 'Bucket setup complete';
       "
 
   mailpit:

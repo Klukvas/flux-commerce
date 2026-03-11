@@ -35,7 +35,7 @@ describe('CategoriesResolver', () => {
       const result = await resolver.categories('parent-1');
 
       expect(result).toEqual([mockCategory]);
-      expect(categoriesService.findAll).toHaveBeenCalledWith('parent-1');
+      expect(categoriesService.findAll).toHaveBeenCalledWith('parent-1', undefined);
     });
   });
 
@@ -46,7 +46,37 @@ describe('CategoriesResolver', () => {
       const result = await resolver.category('electronics');
 
       expect(result).toEqual(mockCategory);
-      expect(categoriesService.findBySlug).toHaveBeenCalledWith('electronics');
+      expect(categoriesService.findBySlug).toHaveBeenCalledWith('electronics', undefined);
+    });
+  });
+
+  describe('categoryById', () => {
+    it('should delegate to service.findById', async () => {
+      categoriesService.findById.mockResolvedValue(mockCategory as never);
+
+      const result = await resolver.categoryById('cat-1');
+
+      expect(result).toEqual(mockCategory);
+      expect(categoriesService.findById).toHaveBeenCalledWith('cat-1', undefined);
+    });
+
+    it('should return null when not found', async () => {
+      categoriesService.findById.mockResolvedValue(null);
+
+      const result = await resolver.categoryById('missing');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('productCount', () => {
+    it('should return count from _count.products', () => {
+      const category = { ...mockCategory, _count: { products: 5 } };
+      expect(resolver.productCount(category as never)).toBe(5);
+    });
+
+    it('should return 0 when _count is missing', () => {
+      expect(resolver.productCount(mockCategory as never)).toBe(0);
     });
   });
 
@@ -62,6 +92,7 @@ describe('CategoriesResolver', () => {
       expect(result).toEqual({ category: mockCategory });
       expect(categoriesService.create).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Electronics' }),
+        undefined,
       );
     });
 
@@ -115,6 +146,7 @@ describe('CategoriesResolver', () => {
       expect(categoriesService.update).toHaveBeenCalledWith(
         'cat-1',
         expect.objectContaining({ name: 'Updated Electronics' }),
+        undefined,
       );
     });
 
@@ -176,7 +208,7 @@ describe('CategoriesResolver', () => {
       const result = await resolver.deleteCategory('cat-1');
 
       expect(result).toEqual({ success: true });
-      expect(categoriesService.delete).toHaveBeenCalledWith('cat-1');
+      expect(categoriesService.delete).toHaveBeenCalledWith('cat-1', undefined);
     });
 
     it('should return NOT_FOUND when service returns false', async () => {

@@ -30,10 +30,23 @@ export class CollectionsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(first: number = 20, after?: string): Promise<CollectionConnectionResult> {
+  async findAll(
+    first: number = 20,
+    after?: string,
+    search?: string,
+  ): Promise<CollectionConnectionResult> {
     const take = Math.min(Math.max(1, first), 100);
-    const where = { deletedAt: null };
+    const baseWhere: Record<string, unknown> = { deletedAt: null };
 
+    if (search) {
+      const term = search.trim();
+      baseWhere.OR = [
+        { name: { contains: term, mode: 'insensitive' } },
+        { slug: { contains: term, mode: 'insensitive' } },
+      ];
+    }
+
+    const where = baseWhere;
     const cursorFilter = after ? { id: { gt: decodeCursor(after) } } : {};
 
     const [collections, totalCount] = await Promise.all([
@@ -102,6 +115,57 @@ export class CollectionsService {
         ...(input.description !== undefined && { description: input.description }),
       },
     });
+  }
+
+  async findByIdWithProducts(id: string) {
+    return this.prisma.collection.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        products: {
+          include: {
+            product: {
+              include: {
+                media: { orderBy: { position: 'asc' } },
+                variants: { include: { prices: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  async addProduct(collectionId: string, productId: string): Promise<boolean> {
+    const collection = await this.prisma.collection.findFirst({
+      where: { id: collectionId, deletedAt: null },
+    });
+    if (!collection) return false;
+
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+    });
+    if (!product) return false;
+
+    await this.prisma.productCollection.upsert({
+      where: { productId_collectionId: { productId, collectionId } },
+      create: { productId, collectionId },
+      update: {},
+    });
+
+    this.logger.log(`Added product ${productId} to collection ${collectionId}`);
+    return true;
+  }
+
+  async removeProduct(collectionId: string, productId: string): Promise<boolean> {
+    try {
+      await this.prisma.productCollection.delete({
+        where: { productId_collectionId: { productId, collectionId } },
+      });
+      this.logger.log(`Removed product ${productId} from collection ${collectionId}`);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async delete(id: string): Promise<boolean> {

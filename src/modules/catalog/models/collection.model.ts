@@ -1,4 +1,5 @@
 import { ObjectType, Field, ID } from '@nestjs/graphql';
+import { ProductModel } from './product.model.js';
 
 @ObjectType()
 export class CollectionModel {
@@ -13,6 +14,9 @@ export class CollectionModel {
 
   @Field(() => String, { nullable: true })
   description?: string | null;
+
+  @Field(() => [ProductModel], { nullable: true })
+  products?: ProductModel[];
 
   @Field(() => Date)
   createdAt!: Date;

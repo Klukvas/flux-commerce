@@ -3,6 +3,7 @@ export interface JwtPayload {
   readonly type: 'customer' | 'admin';
   readonly roles?: readonly string[];
   readonly permissions?: readonly string[];
+  readonly salesChannelId?: string | null;
 }
 
 export interface AuthenticatedUser {
@@ -10,4 +11,5 @@ export interface AuthenticatedUser {
   readonly type: 'customer' | 'admin';
   readonly roles: readonly string[];
   readonly permissions: readonly string[];
+  readonly salesChannelId?: string | null;
 }

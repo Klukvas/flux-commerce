@@ -17,43 +17,46 @@ export class SettingsService {
     private readonly events: EventEmitter2,
   ) {}
 
-  async get(key: string): Promise<StoreSettings | null> {
-    const cached = await this.redis.get(`${SETTINGS_CACHE_PREFIX}${key}`);
+  async get(key: string, channelId?: string): Promise<StoreSettings | null> {
+    const cacheKey = this.buildCacheKey(key, channelId);
+    const cached = await this.redis.get(cacheKey);
     if (cached) {
       return JSON.parse(cached) as StoreSettings;
     }
 
-    const setting = await this.prisma.storeSettings.findUnique({ where: { key } });
+    const setting = await this.prisma.storeSettings.findFirst({
+      where: { key, salesChannelId: channelId ?? null },
+    });
     if (setting) {
-      await this.redis.set(
-        `${SETTINGS_CACHE_PREFIX}${key}`,
-        JSON.stringify(setting),
-        'EX',
-        SETTINGS_CACHE_TTL,
-      );
+      await this.redis.set(cacheKey, JSON.stringify(setting), 'EX', SETTINGS_CACHE_TTL);
     }
 
     return setting;
   }
 
-  async getByGroup(group: string, limit: number = DEFAULT_QUERY_LIMIT): Promise<StoreSettings[]> {
+  async getByGroup(
+    group: string,
+    limit: number = DEFAULT_QUERY_LIMIT,
+    channelId?: string,
+  ): Promise<StoreSettings[]> {
     return this.prisma.storeSettings.findMany({
-      where: { group },
+      where: { group, ...this.channelFilter(channelId) },
       take: Math.min(limit, DEFAULT_QUERY_LIMIT),
       orderBy: { key: 'asc' },
     });
   }
 
-  async getPublic(): Promise<StoreSettings[]> {
+  async getPublic(channelId?: string): Promise<StoreSettings[]> {
     return this.prisma.storeSettings.findMany({
-      where: { isPublic: true },
+      where: { isPublic: true, ...this.channelFilter(channelId) },
       take: DEFAULT_QUERY_LIMIT,
       orderBy: { key: 'asc' },
     });
   }
 
-  async getAll(limit: number = DEFAULT_QUERY_LIMIT): Promise<StoreSettings[]> {
+  async getAll(limit: number = DEFAULT_QUERY_LIMIT, channelId?: string): Promise<StoreSettings[]> {
     return this.prisma.storeSettings.findMany({
+      where: this.channelFilter(channelId),
       take: Math.min(limit, DEFAULT_QUERY_LIMIT),
       orderBy: { key: 'asc' },
     });
@@ -64,26 +67,49 @@ export class SettingsService {
     value: unknown,
     group: string = 'general',
     isPublic: boolean = false,
+    channelId?: string,
   ): Promise<StoreSettings> {
-    const setting = await this.prisma.storeSettings.upsert({
-      where: { key },
-      create: { key, value: value as never, group, isPublic },
-      update: { value: value as never, group, isPublic },
+    const salesChannelId = channelId ?? null;
+
+    const existing = await this.prisma.storeSettings.findFirst({
+      where: { key, salesChannelId },
     });
 
-    await this.invalidateCache(key);
-    this.events.emit('settings.updated', { key, value });
+    const setting = existing
+      ? await this.prisma.storeSettings.update({
+          where: { id: existing.id },
+          data: { value: value as never, group, isPublic },
+        })
+      : await this.prisma.storeSettings.create({
+          data: { key, value: value as never, group, isPublic, salesChannelId },
+        });
+
+    await this.invalidateCache(key, channelId);
+    this.events.emit('settings.updated', { key, value, channelId });
 
     return setting;
   }
 
-  async delete(key: string): Promise<void> {
-    await this.prisma.storeSettings.deleteMany({ where: { key } });
-    await this.invalidateCache(key);
-    this.events.emit('settings.updated', { key, value: null });
+  async delete(key: string, channelId?: string): Promise<void> {
+    await this.prisma.storeSettings.deleteMany({
+      where: { key, salesChannelId: channelId ?? null },
+    });
+    await this.invalidateCache(key, channelId);
+    this.events.emit('settings.updated', { key, value: null, channelId });
   }
 
-  private async invalidateCache(key: string): Promise<void> {
-    await this.redis.del(`${SETTINGS_CACHE_PREFIX}${key}`);
+  /** When channelId is set, include both channel-specific AND global (null) settings */
+  private channelFilter(channelId?: string): Record<string, unknown> {
+    if (!channelId) return {};
+    return { OR: [{ salesChannelId: channelId }, { salesChannelId: null }] };
+  }
+
+  private buildCacheKey(key: string, channelId?: string): string {
+    const prefix = channelId ? `${channelId}:` : '';
+    return `${SETTINGS_CACHE_PREFIX}${prefix}${key}`;
+  }
+
+  private async invalidateCache(key: string, channelId?: string): Promise<void> {
+    await this.redis.del(this.buildCacheKey(key, channelId));
   }
 }

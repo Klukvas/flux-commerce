@@ -22,6 +22,9 @@ describe('VariantPricesService', () => {
         findFirst: jest.fn(),
         delete: jest.fn(),
       },
+      salesChannel: {
+        findUnique: jest.fn(),
+      },
     } as unknown as jest.Mocked<PrismaService>;
 
     service = new VariantPricesService(prisma);
@@ -233,6 +236,80 @@ describe('VariantPricesService', () => {
           currencyCode: 'EUR',
         },
       });
+    });
+
+    // ── Channel price resolution chain ──────────────────────
+
+    it('should resolve via channel default price list when channelId provided', async () => {
+      (prisma.salesChannel.findUnique as jest.Mock).mockResolvedValue({
+        defaultPriceListId: 'channel-pl-1',
+      });
+      const channelPrice = { ...mockVariantPrice, priceListId: 'channel-pl-1', amount: 1500 };
+      (prisma.variantPrice.findFirst as jest.Mock).mockResolvedValue(channelPrice);
+
+      const result = await service.resolvePrice('variant-1', undefined, undefined, 'ch-1');
+
+      expect(prisma.salesChannel.findUnique).toHaveBeenCalledWith({
+        where: { id: 'ch-1' },
+        select: { defaultPriceListId: true },
+      });
+      expect(prisma.variantPrice.findFirst).toHaveBeenCalledWith({
+        where: { variantId: 'variant-1', priceListId: 'channel-pl-1' },
+      });
+      expect(result).toEqual(channelPrice);
+    });
+
+    it('should fall back to global default when channel price list has no price', async () => {
+      (prisma.salesChannel.findUnique as jest.Mock).mockResolvedValue({
+        defaultPriceListId: 'channel-pl-1',
+      });
+      (prisma.variantPrice.findFirst as jest.Mock)
+        .mockResolvedValueOnce(null) // channel price list
+        .mockResolvedValueOnce(mockVariantPrice); // global default
+
+      const result = await service.resolvePrice('variant-1', undefined, undefined, 'ch-1');
+
+      expect(prisma.variantPrice.findFirst).toHaveBeenCalledTimes(2);
+      expect(prisma.variantPrice.findFirst).toHaveBeenLastCalledWith({
+        where: { variantId: 'variant-1', priceListId: null },
+      });
+      expect(result).toEqual(mockVariantPrice);
+    });
+
+    it('should fall back to global default when channel has no default price list', async () => {
+      (prisma.salesChannel.findUnique as jest.Mock).mockResolvedValue({
+        defaultPriceListId: null,
+      });
+      (prisma.variantPrice.findFirst as jest.Mock).mockResolvedValue(mockVariantPrice);
+
+      const result = await service.resolvePrice('variant-1', undefined, undefined, 'ch-1');
+
+      expect(prisma.variantPrice.findFirst).toHaveBeenCalledTimes(1);
+      expect(result).toEqual(mockVariantPrice);
+    });
+
+    it('should skip channel lookup when explicit priceListId is provided', async () => {
+      const listPrice = { ...mockVariantPrice, priceListId: 'explicit-pl', amount: 1000 };
+      (prisma.variantPrice.findFirst as jest.Mock).mockResolvedValue(listPrice);
+
+      const result = await service.resolvePrice('variant-1', 'explicit-pl', undefined, 'ch-1');
+
+      expect(prisma.salesChannel.findUnique).not.toHaveBeenCalled();
+      expect(result).toEqual(listPrice);
+    });
+
+    it('should fall back through channel then global when explicit priceListId has no price', async () => {
+      // 1. Explicit priceListId → null
+      // 2. Global fallback (since priceListId was provided, channel step is skipped)
+      (prisma.variantPrice.findFirst as jest.Mock)
+        .mockResolvedValueOnce(null) // explicit price list
+        .mockResolvedValueOnce(mockVariantPrice); // global default
+
+      const result = await service.resolvePrice('variant-1', 'explicit-pl', undefined, 'ch-1');
+
+      expect(prisma.salesChannel.findUnique).not.toHaveBeenCalled();
+      expect(prisma.variantPrice.findFirst).toHaveBeenCalledTimes(2);
+      expect(result).toEqual(mockVariantPrice);
     });
   });
 });

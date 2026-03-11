@@ -1,9 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, ForbiddenException, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../../common/database/prisma.service.js';
 import { slugify } from '../../../common/utils/slugify.js';
-import { encodeCursor, decodeCursor } from '../../../common/graphql/cursor-page-info.type.js';
+import {
+  encodeCompositeCursor,
+  decodeCompositeCursor,
+} from '../../../common/graphql/cursor-page-info.type.js';
+import { collectDescendantSlugs } from '../../../common/utils/category-tree.js';
 import { AttributeValidationService } from '../../attributes/services/attribute-validation.service.js';
+import { ProductCacheService } from './product-cache.service.js';
 import { CatalogError } from './categories.service.js';
 import type { Product, Prisma } from '@prisma/client';
 
@@ -19,7 +24,11 @@ export interface CreateProductInput {
   readonly metaTitle?: string;
   readonly metaDescription?: string;
   readonly ogImageUrl?: string;
-  readonly attributes?: readonly { readonly definitionId: string; readonly value: unknown }[];
+  readonly attributes?: readonly {
+    readonly definitionId: string;
+    readonly value: unknown;
+    readonly isRequired?: boolean;
+  }[];
 }
 
 export interface UpdateProductInput {
@@ -33,10 +42,15 @@ export interface UpdateProductInput {
   readonly ogImageUrl?: string;
   readonly categoryIds?: readonly string[];
   readonly collectionIds?: readonly string[];
-  readonly attributes?: readonly { readonly definitionId: string; readonly value: unknown }[];
+  readonly attributes?: readonly {
+    readonly definitionId: string;
+    readonly value: unknown;
+    readonly isRequired?: boolean;
+  }[];
 }
 
 export interface ProductFilter {
+  readonly ids?: readonly string[];
   readonly categorySlug?: string;
   readonly collectionSlug?: string;
   readonly status?: string;
@@ -59,6 +73,22 @@ export interface ProductConnectionResult {
   readonly hasPreviousPage: boolean;
   readonly startCursor: string | null;
   readonly endCursor: string | null;
+}
+
+function serializeCursorValue(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return String(value ?? '');
+}
+
+const DATE_FIELDS = new Set(['createdAt', 'updatedAt']);
+
+function deserializeCursorValue(value: string, field: string): string | Date {
+  if (DATE_FIELDS.has(field)) {
+    const d = new Date(value);
+    if (isNaN(d.getTime())) throw new Error(`Invalid cursor date value: "${value}"`);
+    return d;
+  }
+  return value;
 }
 
 const PRODUCT_INCLUDE = {
@@ -89,6 +119,7 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
     private readonly attributeValidation: AttributeValidationService,
+    private readonly productCache: ProductCacheService,
   ) {}
 
   async findAll(
@@ -96,15 +127,19 @@ export class ProductsService {
     sort?: ProductSort,
     first: number = 20,
     after?: string,
+    channelId?: string,
   ): Promise<ProductConnectionResult> {
     const take = Math.min(Math.max(1, first), 100);
-    const where = this.buildWhereClause(filter);
+    const where = await this.buildWhereClause(filter, channelId);
 
     // Cursor-based pagination uses composite (sortField, id) keyset.
     // We always append id as secondary sort for stable ordering.
     const orderBy = this.buildOrderBy(sort);
+    const sortMeta = this.getSortMeta(sort);
 
-    const cursorFilter: Prisma.ProductWhereInput = after ? { id: { gt: decodeCursor(after) } } : {};
+    const cursorFilter: Prisma.ProductWhereInput = after
+      ? this.buildCursorFilter(after, sortMeta)
+      : {};
 
     const [products, totalCount] = await Promise.all([
       this.prisma.product.findMany({
@@ -120,7 +155,11 @@ export class ProductsService {
     const nodes = hasNextPage ? products.slice(0, take) : products;
     const edges = nodes.map((node) => ({
       node,
-      cursor: encodeCursor(node.id),
+      cursor: encodeCompositeCursor(
+        node.id,
+        sortMeta.field,
+        serializeCursorValue(node[sortMeta.field as keyof Product]),
+      ),
     }));
 
     return {
@@ -133,22 +172,54 @@ export class ProductsService {
     };
   }
 
-  async findBySlug(slug: string): Promise<Product | null> {
-    return this.prisma.product.findFirst({
-      where: { slug, status: 'ACTIVE', deletedAt: null },
+  async findBySlug(slug: string, channelId?: string): Promise<Product | null> {
+    const cacheKey = channelId ? `${channelId}:${slug}` : slug;
+    const cached = await this.productCache.getBySlug(cacheKey);
+    if (cached) return cached as Product;
+
+    const channelFilter: Prisma.ProductWhereInput = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    const product = await this.prisma.product.findFirst({
+      where: { slug, status: 'ACTIVE', deletedAt: null, ...channelFilter },
       include: PRODUCT_INCLUDE,
     });
+
+    if (product) {
+      await this.productCache.set(product.id, cacheKey, product);
+    }
+
+    return product;
   }
 
-  async findById(id: string): Promise<Product | null> {
-    return this.prisma.product.findFirst({
-      where: { id, deletedAt: null },
+  async findById(id: string, channelId?: string): Promise<Product | null> {
+    const cacheKey = channelId ? `${channelId}:${id}` : id;
+    const cached = await this.productCache.getById(cacheKey);
+    if (cached) return cached as Product;
+
+    const channelFilter: Prisma.ProductWhereInput = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    const product = await this.prisma.product.findFirst({
+      where: { id, deletedAt: null, ...channelFilter },
       include: PRODUCT_INCLUDE,
     });
+
+    if (product) {
+      await this.productCache.set(cacheKey, product.slug, product);
+    }
+
+    return product;
   }
 
-  async create(input: CreateProductInput): Promise<Product> {
+  async create(input: CreateProductInput, channelId?: string): Promise<Product> {
     const slug = input.slug ?? slugify(input.name);
+
+    if (input.status === 'ACTIVE') {
+      throw new CatalogError('Products must be created as DRAFT. Use publishProduct to activate.');
+    }
 
     if (input.attributes?.length) {
       await this.validateAttributes(input.attributes);
@@ -161,13 +232,20 @@ export class ProductsService {
           name: input.name,
           description: input.description,
           shortDescription: input.shortDescription,
-          status: input.status ?? 'DRAFT',
+          status: 'DRAFT',
           metadata: input.metadata as never,
           metaTitle: input.metaTitle,
           metaDescription: input.metaDescription,
           ogImageUrl: input.ogImageUrl,
         },
       });
+
+      // Auto-assign to seller's channel
+      if (channelId) {
+        await tx.productSalesChannel.create({
+          data: { productId: product.id, salesChannelId: channelId },
+        });
+      }
 
       // Connect categories
       if (input.categoryIds?.length) {
@@ -196,6 +274,7 @@ export class ProductsService {
             productId: product.id,
             attributeDefinitionId: attr.definitionId,
             value: attr.value as never,
+            isRequired: attr.isRequired ?? false,
           })),
         });
       }
@@ -207,17 +286,21 @@ export class ProductsService {
     });
   }
 
-  async update(id: string, input: UpdateProductInput): Promise<Product | null> {
+  async update(id: string, input: UpdateProductInput, channelId?: string): Promise<Product | null> {
     const existing = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return null;
 
+    if (channelId) {
+      await this.assertProductInChannel(id, channelId);
+    }
+
     if (input.attributes?.length) {
       await this.validateAttributes(input.attributes);
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const product = await this.prisma.$transaction(async (tx) => {
       await tx.product.update({
         where: { id },
         data: {
@@ -267,6 +350,7 @@ export class ProductsService {
               productId: id,
               attributeDefinitionId: attr.definitionId,
               value: attr.value as never,
+              isRequired: attr.isRequired ?? false,
             })),
           });
         }
@@ -277,34 +361,63 @@ export class ProductsService {
         include: PRODUCT_INCLUDE,
       });
     });
+
+    await this.productCache.invalidate(product.id, product.slug, channelId);
+    return product;
   }
 
-  async publish(id: string): Promise<Product | null> {
+  async publish(id: string, channelId?: string): Promise<Product | null> {
     const existing = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return null;
+
+    if (channelId) {
+      await this.assertProductInChannel(id, channelId);
+    }
 
     if (existing.status !== 'DRAFT') {
       throw new CatalogError('Only DRAFT products can be published');
     }
 
-    const product = await this.prisma.product.update({
-      where: { id },
-      data: { status: 'ACTIVE' },
-      include: PRODUCT_INCLUDE,
+    const product = await this.prisma.$transaction(async (tx) => {
+      // Validate the product has at least one variant with a price
+      const variantsWithPrice = await tx.productVariant.count({
+        where: { productId: id, deletedAt: null, prices: { some: {} } },
+      });
+      if (variantsWithPrice === 0) {
+        const totalVariants = await tx.productVariant.count({
+          where: { productId: id, deletedAt: null },
+        });
+        throw new CatalogError(
+          totalVariants === 0
+            ? 'Product must have at least one variant (SKU) before publishing'
+            : 'At least one variant must have a price before publishing',
+        );
+      }
+
+      return tx.product.update({
+        where: { id },
+        data: { status: 'ACTIVE' },
+        include: PRODUCT_INCLUDE,
+      });
     });
 
-    this.events.emit('product.published', { productId: id });
+    await this.productCache.invalidate(product.id, product.slug, channelId);
+    this.events.emit('product.published', { productId: id, slug: product.slug });
     this.logger.log(`Published product: ${product.name}`);
     return product;
   }
 
-  async archive(id: string): Promise<Product | null> {
+  async archive(id: string, channelId?: string): Promise<Product | null> {
     const existing = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return null;
+
+    if (channelId) {
+      await this.assertProductInChannel(id, channelId);
+    }
 
     if (existing.status !== 'ACTIVE') {
       throw new CatalogError('Only ACTIVE products can be archived');
@@ -316,16 +429,21 @@ export class ProductsService {
       include: PRODUCT_INCLUDE,
     });
 
-    this.events.emit('product.archived', { productId: id });
+    await this.productCache.invalidate(product.id, product.slug, channelId);
+    this.events.emit('product.archived', { productId: id, slug: product.slug });
     this.logger.log(`Archived product: ${product.name}`);
     return product;
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(id: string, channelId?: string): Promise<boolean> {
     const existing = await this.prisma.product.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return false;
+
+    if (channelId) {
+      await this.assertProductInChannel(id, channelId);
+    }
 
     const now = new Date();
     await this.prisma.$transaction([
@@ -339,36 +457,129 @@ export class ProductsService {
       }),
     ]);
 
-    this.events.emit('product.deleted', { productId: id });
+    await this.productCache.invalidate(existing.id, existing.slug);
+    this.events.emit('product.deleted', { productId: id, slug: existing.slug });
+    this.events.emit('product.media-cleanup', { productId: id });
     this.logger.log(`Deleted product: ${existing.name}`);
     return true;
   }
 
-  private buildWhereClause(filter?: ProductFilter): Prisma.ProductWhereInput {
-    if (!filter) return { deletedAt: null, status: 'ACTIVE' };
+  private getSortMeta(sort?: ProductSort): { field: string; direction: 'asc' | 'desc' } {
+    if (!sort) return { field: 'createdAt', direction: 'desc' };
+
+    const direction = sort.direction === 'ASC' ? ('asc' as const) : ('desc' as const);
+
+    switch (sort.field) {
+      case 'NAME':
+        return { field: 'name', direction };
+      case 'CREATED_AT':
+        return { field: 'createdAt', direction };
+      case 'PRICE':
+      case 'POSITION':
+      default:
+        return { field: 'createdAt', direction };
+    }
+  }
+
+  private buildCursorFilter(
+    cursor: string,
+    sortMeta: { field: string; direction: 'asc' | 'desc' },
+  ): Prisma.ProductWhereInput {
+    const decoded = decodeCompositeCursor(cursor);
+    const primaryComparator = sortMeta.direction === 'asc' ? 'gt' : 'lt';
+
+    // For id-only sort or legacy cursors, simple id filter is correct
+    if (sortMeta.field === 'id' || decoded.sortField === 'id') {
+      return { id: { gt: decoded.id } };
+    }
+
+    // Composite keyset: (sortField > value) OR (sortField = value AND id > cursorId)
+    // id tiebreaker is always 'gt' because buildOrderBy always appends { id: 'asc' }
+    const sortValue = deserializeCursorValue(decoded.sortValue, sortMeta.field);
+    return {
+      OR: [
+        { [sortMeta.field]: { [primaryComparator]: sortValue } },
+        {
+          [sortMeta.field]: sortValue,
+          id: { gt: decoded.id },
+        },
+      ],
+    };
+  }
+
+  private async collectCategorySlugs(slug: string): Promise<string[]> {
+    const allCategories = await this.prisma.category.findMany({
+      where: { deletedAt: null },
+      select: { id: true, slug: true, parentId: true },
+    });
+    return collectDescendantSlugs(allCategories, slug);
+  }
+
+  private async buildWhereClause(
+    filter?: ProductFilter,
+    channelId?: string,
+  ): Promise<Prisma.ProductWhereInput> {
+    const channelFilter: Prisma.ProductWhereInput = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    if (!filter) return { deletedAt: null, status: 'ACTIVE', ...channelFilter };
+
+    const idsFilter: Prisma.ProductWhereInput = filter.ids?.length
+      ? { id: { in: [...filter.ids] } }
+      : {};
 
     const statusFilter = filter.status
       ? { status: filter.status as Prisma.EnumProductStatusFilter }
-      : { status: 'ACTIVE' as const };
+      : filter.search
+        ? {}
+        : { status: 'ACTIVE' as const };
 
     const searchFilter: Prisma.ProductWhereInput = filter.search
       ? {
           OR: [
+            { id: { contains: filter.search, mode: 'insensitive' as const } },
             { name: { contains: filter.search, mode: 'insensitive' as const } },
-            { description: { contains: filter.search, mode: 'insensitive' as const } },
+            { slug: { contains: filter.search, mode: 'insensitive' as const } },
+            {
+              variants: {
+                some: {
+                  sku: { contains: filter.search, mode: 'insensitive' as const },
+                  deletedAt: null,
+                },
+              },
+            },
+            {
+              variants: {
+                some: {
+                  name: { contains: filter.search, mode: 'insensitive' as const },
+                  deletedAt: null,
+                },
+              },
+            },
+            {
+              variants: {
+                some: {
+                  id: { contains: filter.search, mode: 'insensitive' as const },
+                  deletedAt: null,
+                },
+              },
+            },
           ],
         }
       : {};
 
-    const categoryFilter: Prisma.ProductWhereInput = filter.categorySlug
-      ? {
-          categories: {
-            some: {
-              category: { slug: filter.categorySlug, deletedAt: null },
-            },
+    let categoryFilter: Prisma.ProductWhereInput = {};
+    if (filter.categorySlug) {
+      const slugs = await this.collectCategorySlugs(filter.categorySlug);
+      categoryFilter = {
+        categories: {
+          some: {
+            category: { slug: { in: slugs }, deletedAt: null },
           },
-        }
-      : {};
+        },
+      };
+    }
 
     const collectionFilter: Prisma.ProductWhereInput = filter.collectionSlug
       ? {
@@ -421,17 +632,19 @@ export class ProductsService {
 
     return {
       deletedAt: null,
+      ...idsFilter,
       ...statusFilter,
       ...searchFilter,
       ...categoryFilter,
       ...collectionFilter,
       ...priceFilter,
       ...attributeFilter,
+      ...channelFilter,
     };
   }
 
-  // Cursor pagination only supports id-based ordering for correctness.
-  // Sort by NAME or CREATED_AT includes id as tiebreaker.
+  // Keyset pagination: sort by requested field with id as tiebreaker.
+  // Cursor encodes (sortValue, id) for correct composite WHERE.
   private buildOrderBy(sort?: ProductSort): Prisma.ProductOrderByWithRelationInput[] {
     if (!sort) return [{ createdAt: 'desc' }, { id: 'asc' }];
 
@@ -452,6 +665,17 @@ export class ProductsService {
     }
   }
 
+  private async assertProductInChannel(productId: string, channelId: string): Promise<void> {
+    const assignment = await this.prisma.productSalesChannel.findUnique({
+      where: {
+        productId_salesChannelId: { productId, salesChannelId: channelId },
+      },
+    });
+    if (!assignment) {
+      throw new ForbiddenException('Access denied: product does not belong to your channel');
+    }
+  }
+
   private async validateAttributes(
     attributes: readonly { readonly definitionId: string; readonly value: unknown }[],
   ): Promise<void> {
@@ -466,6 +690,11 @@ export class ProductsService {
       const definition = defMap.get(attr.definitionId);
       if (!definition) {
         throw new CatalogError(`Attribute definition ${attr.definitionId} not found`);
+      }
+
+      // Skip validation for empty values — product-level attributes are assignments, not values
+      if (attr.value === '' || attr.value === null || attr.value === undefined) {
+        continue;
       }
 
       const result = this.attributeValidation.validate(definition, attr.value);

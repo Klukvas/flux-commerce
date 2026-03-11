@@ -1,17 +1,16 @@
 import { type ApolloServerPlugin } from '@apollo/server';
 import { GraphQLError } from 'graphql';
 import { getComplexity, simpleEstimator, fieldExtensionsEstimator } from 'graphql-query-complexity';
-import type { GraphQLSchema } from 'graphql';
 import { Logger } from '@nestjs/common';
 
 const MAX_COMPLEXITY = 1000;
 
-export function createComplexityPlugin(schema: GraphQLSchema): ApolloServerPlugin {
+export function createComplexityPlugin(): ApolloServerPlugin {
   const logger = new Logger('ComplexityPlugin');
 
   return {
     // eslint-disable-next-line @typescript-eslint/require-await
-    async requestDidStart() {
+    async requestDidStart({ schema }) {
       return {
         // eslint-disable-next-line @typescript-eslint/require-await
         async didResolveOperation({ request, document }) {

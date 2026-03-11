@@ -97,3 +97,14 @@ export class GqlOrderStateError extends UserError {
 export class GqlPaymentError extends UserError {
   declare code: string;
 }
+
+@ObjectType({ implements: () => UserError })
+export class GqlReturnStateError extends UserError {
+  declare code: string;
+
+  @Field(() => String)
+  currentStatus!: string;
+
+  @Field(() => [String])
+  allowedTransitions!: string[];
+}

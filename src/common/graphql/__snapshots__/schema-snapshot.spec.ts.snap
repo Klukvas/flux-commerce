@@ -1,0 +1,2660 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`GraphQL Schema Snapshot full schema SDL matches snapshot 1`] = `
+"union AddAddressPayload = AddAddressSuccess | GqlValidationError
+
+type AddAddressSuccess {
+  address: CustomerAddressModel!
+}
+
+input AddToCartInput {
+  cartId: String!
+  quantity: Int!
+  variantId: String!
+}
+
+union AddToCartPayload = AddToCartSuccess | GqlInsufficientStockError | GqlNotFoundError | GqlValidationError
+
+type AddToCartSuccess {
+  cart: CartModel!
+}
+
+type AddressSnapshotModel {
+  city: String!
+  company: String
+  countryCode: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  line1: String!
+  line2: String
+  phone: String
+  postalCode: String!
+  state: String
+}
+
+input AdjustStockInput {
+  note: String
+  quantity: Int!
+  referenceId: String
+  referenceType: String
+  type: InventoryMovementType!
+  variantId: String!
+  warehouseId: String!
+}
+
+union AdjustStockPayload = AdjustStockSuccess | GqlNotFoundError | GqlValidationError
+
+type AdjustStockSuccess {
+  stockLevel: StockLevelModel!
+}
+
+union AdminLoginPayload = AdminLoginSuccess | AuthenticationError
+
+type AdminLoginSuccess {
+  accessToken: String!
+  admin: AdminUserModel!
+}
+
+type AdminUserModel {
+  createdAt: DateTime!
+  email: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  roles: [RoleModel!]!
+  salesChannelId: String
+}
+
+union ApplyCouponPayload = ApplyCouponSuccess | GqlCouponError | GqlNotFoundError
+
+type ApplyCouponSuccess {
+  cart: CartModel!
+}
+
+input ApproveReturnInput {
+  adminNotes: String
+  returnRequestId: String!
+}
+
+union ApproveReturnPayload = ApproveReturnSuccess | GqlNotFoundError | GqlReturnStateError
+
+type ApproveReturnSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+union ArchiveProductPayload = ArchiveProductSuccess | GqlNotFoundError | GqlValidationError
+
+type ArchiveProductSuccess {
+  product: ProductModel!
+}
+
+input AssignCategoriesToChannelInput {
+  categoryIds: [ID!]!
+  channelId: ID!
+}
+
+union AssignChannelPayload = AssignChannelSuccess | GqlNotFoundError | GqlValidationError
+
+type AssignChannelSuccess {
+  assignedCount: Float!
+}
+
+input AssignCollectionsToChannelInput {
+  channelId: ID!
+  collectionIds: [ID!]!
+}
+
+input AssignProductsToChannelInput {
+  channelId: ID!
+  productIds: [ID!]!
+}
+
+input AssignShippingMethodsToChannelInput {
+  channelId: ID!
+  methodIds: [ID!]!
+}
+
+type AttributeDefinitionConnection {
+  definitions: [AttributeDefinitionModel!]!
+  pageInfo: PageInfo!
+}
+
+type AttributeDefinitionModel {
+  createdAt: DateTime!
+  id: ID!
+  isFilterable: Boolean!
+  isVisible: Boolean!
+  name: String!
+  options: [AttributeOptionModel!]!
+  position: Int!
+  slug: String!
+  type: AttributeType!
+  updatedAt: DateTime!
+}
+
+input AttributeFilterInput {
+  slug: String!
+  values: [String!]!
+}
+
+type AttributeOptionModel {
+  id: ID!
+  label: String!
+  position: Int!
+  value: String!
+}
+
+"""Type of attribute value"""
+enum AttributeType {
+  BOOLEAN
+  COLOR
+  DATE
+  MULTI_SELECT
+  NUMBER
+  SELECT
+  TEXT
+}
+
+input AttributeValueInput {
+  definitionId: String!
+  value: JSON!
+}
+
+type AuthenticationError implements UserError {
+  code: String!
+  message: String!
+}
+
+input CancelOrderInput {
+  orderId: String!
+  reason: String
+}
+
+union CancelOrderPayload = CancelOrderSuccess | GqlNotFoundError | GqlOrderStateError | GqlValidationError
+
+type CancelOrderSuccess {
+  order: OrderModel!
+}
+
+union CancelReturnPayload = CancelReturnSuccess | GqlNotFoundError | GqlReturnStateError
+
+type CancelReturnSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+type CarrierCityModel {
+  area: String!
+  name: String!
+  ref: String!
+}
+
+type CarrierRateModel {
+  cost: Int!
+  description: String!
+  estimatedDays: Int!
+  serviceType: String!
+}
+
+type CarrierWarehouseModel {
+  cityRef: String!
+  description: String!
+  number: Int!
+  ref: String!
+}
+
+type CartItemModel {
+  cartId: String!
+  createdAt: DateTime!
+  id: ID!
+  lineTotal: Int!
+  metadata: JSON
+  quantity: Int!
+  unitPrice: Int!
+  updatedAt: DateTime!
+  variantId: String!
+}
+
+type CartModel {
+  createdAt: DateTime!
+  currencyCode: String!
+  customerId: String
+  discountTotal: Int!
+  expiresAt: DateTime
+  id: ID!
+  itemCount: Int!
+  items: [CartItemModel!]!
+  metadata: JSON
+  status: CartStatus!
+  subtotal: Int!
+  total: Int!
+  updatedAt: DateTime!
+}
+
+"""Cart lifecycle status"""
+enum CartStatus {
+  ABANDONED
+  ACTIVE
+  CONVERTED
+  EXPIRED
+  MERGED
+}
+
+type CategoryModel {
+  children: [CategoryModel!]
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  metaDescription: String
+  metaTitle: String
+  name: String!
+  parent: CategoryModel
+  parentId: String
+  position: Int!
+  slug: String!
+  updatedAt: DateTime!
+}
+
+enum CheckoutErrorReason {
+  CART_EMPTY
+  INCOMPLETE_STEPS
+  INSUFFICIENT_STOCK
+  PAYMENT_FAILED
+  PRICE_CHANGED
+  SHIPPING_UNAVAILABLE
+}
+
+type CheckoutModel {
+  billingAddress: AddressSnapshotModel
+  cartId: String!
+  currencyCode: String!
+  customerId: String
+  discountTotal: Int!
+  email: String
+  expiresAt: DateTime!
+  grandTotal: Int!
+  id: ID!
+  shippingAddress: AddressSnapshotModel
+  shippingMethodId: String
+  shippingTotal: Int!
+  status: CheckoutStatus!
+  steps: [CheckoutStepStateModel!]!
+  subtotal: Int!
+  taxTotal: Int!
+}
+
+enum CheckoutStatus {
+  ADDRESS_SET
+  COMPLETED
+  CREATED
+  EXPIRED
+  PAYMENT_INITIATED
+  SHIPPING_SELECTED
+  TOTALS_FINALIZED
+}
+
+enum CheckoutStep {
+  EMAIL
+  PAYMENT
+  REVIEW
+  SHIPPING_ADDRESS
+  SHIPPING_METHOD
+}
+
+union CheckoutStepPayload = CheckoutStepSuccess | GqlCheckoutError | GqlNotFoundError | GqlValidationError
+
+type CheckoutStepStateModel {
+  completedAt: DateTime
+  id: ID!
+  status: StepStatus!
+  step: CheckoutStep!
+}
+
+type CheckoutStepSuccess {
+  checkout: CheckoutModel!
+}
+
+union ClearCartPayload = ClearCartSuccess | GqlNotFoundError
+
+type ClearCartSuccess {
+  success: Boolean!
+}
+
+type CollectionConnection {
+  edges: [CollectionEdge!]!
+  pageInfo: CursorPageInfo!
+  totalCount: Int!
+}
+
+type CollectionEdge {
+  cursor: String!
+  node: CollectionModel!
+}
+
+type CollectionModel {
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  name: String!
+  slug: String!
+  updatedAt: DateTime!
+}
+
+input CompleteInspectionInput {
+  adminNotes: String
+  itemConditions: [ItemConditionInput!]!
+  refundAmount: Int!
+  restockItems: [RestockItemInput!]
+  returnRequestId: String!
+}
+
+union CompleteInspectionPayload = CompleteInspectionSuccess | GqlNotFoundError | GqlPaymentError | GqlReturnStateError | GqlValidationError
+
+type CompleteInspectionSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+union ConfirmMediaUploadPayload = ConfirmMediaUploadSuccess | GqlNotFoundError
+
+type ConfirmMediaUploadSuccess {
+  mediaAsset: MediaAssetModel!
+}
+
+type ContentPageConnection {
+  pageInfo: PageInfo!
+  pages: [ContentPageModel!]!
+}
+
+type ContentPageModel {
+  body: String!
+  createdAt: DateTime!
+  id: ID!
+  publishedAt: DateTime
+  seoDescription: String
+  seoTitle: String
+  slug: String!
+  status: ContentPageStatus!
+  title: String!
+  updatedAt: DateTime!
+}
+
+enum ContentPageStatus {
+  ARCHIVED
+  DRAFT
+  PUBLISHED
+}
+
+enum CouponErrorReason {
+  EXPIRED
+  INVALID
+  MINIMUM_NOT_MET
+  NOT_APPLICABLE
+  USAGE_LIMIT_REACHED
+}
+
+type CouponModel {
+  code: String!
+  createdAt: DateTime!
+  discountId: String!
+  id: ID!
+  isActive: Boolean!
+  updatedAt: DateTime!
+  usageCount: Int!
+  usageLimit: Int
+  usageLimitPerCustomer: Int
+}
+
+input CreateAddressInput {
+  city: String!
+  company: String
+  countryCode: String!
+  firstName: String!
+  isDefaultBilling: Boolean
+  isDefaultShipping: Boolean
+  label: String
+  lastName: String!
+  line1: String!
+  line2: String
+  phone: String
+  postalCode: String!
+  state: String
+}
+
+union CreateApiKeyPayload = CreateApiKeySuccess | GqlNotFoundError
+
+type CreateApiKeySuccess {
+  result: CreatedApiKeyModel!
+}
+
+input CreateAttributeDefinitionInput {
+  isFilterable: Boolean
+  isVisible: Boolean
+  name: String!
+  position: Float
+  slug: String
+  type: AttributeType!
+}
+
+union CreateAttributeDefinitionPayload = CreateAttributeDefinitionSuccess | GqlValidationError
+
+type CreateAttributeDefinitionSuccess {
+  definition: AttributeDefinitionModel!
+}
+
+input CreateAttributeOptionInput {
+  label: String!
+  position: Float
+  value: String!
+}
+
+union CreateAttributeOptionPayload = CreateAttributeOptionSuccess | GqlNotFoundError | GqlValidationError
+
+type CreateAttributeOptionSuccess {
+  option: AttributeOptionModel!
+}
+
+input CreateCartInput {
+  currencyCode: String
+  metadata: JSON
+}
+
+union CreateCartPayload = CreateCartSuccess | GqlValidationError
+
+type CreateCartSuccess {
+  cart: CartModel!
+  token: String!
+}
+
+input CreateCategoryInput {
+  description: String
+  metaDescription: String
+  metaTitle: String
+  name: String!
+  parentId: String
+  position: Int
+  slug: String
+}
+
+union CreateCategoryPayload = CreateCategorySuccess | GqlValidationError
+
+type CreateCategorySuccess {
+  category: CategoryModel!
+}
+
+input CreateCheckoutInput {
+  cartId: String!
+}
+
+union CreateCheckoutPayload = CreateCheckoutSuccess | GqlCheckoutError | GqlValidationError
+
+type CreateCheckoutSuccess {
+  checkout: CheckoutModel!
+}
+
+input CreateCollectionInput {
+  description: String
+  name: String!
+  slug: String
+}
+
+union CreateCollectionPayload = CreateCollectionSuccess | GqlValidationError
+
+type CreateCollectionSuccess {
+  collection: CollectionModel!
+}
+
+input CreateContentPageInput {
+  body: String!
+  seoDescription: String
+  seoTitle: String
+  slug: String!
+  status: ContentPageStatus
+  title: String!
+}
+
+input CreateCouponInput {
+  code: String!
+  discountId: String!
+  isActive: Boolean
+  usageLimit: Int
+  usageLimitPerCustomer: Int
+}
+
+union CreateCouponPayload = CreateCouponSuccess | GqlValidationError
+
+type CreateCouponSuccess {
+  coupon: CouponModel!
+}
+
+input CreateCurrencyInput {
+  code: String!
+  decimalPlaces: Int!
+  name: String!
+  symbol: String!
+}
+
+union CreateCurrencyPayload = CreateCurrencySuccess | GqlValidationError
+
+type CreateCurrencySuccess {
+  currency: CurrencyModel!
+}
+
+input CreateDiscountInput {
+  endsAt: DateTime
+  isActive: Boolean
+  maximumDiscountAmount: Int
+  metadata: JSON
+  minimumOrderAmount: Int
+  name: String!
+  scope: DiscountScope
+  startsAt: DateTime
+  type: DiscountType!
+  value: Int!
+}
+
+union CreateDiscountPayload = CreateDiscountSuccess | GqlValidationError
+
+type CreateDiscountSuccess {
+  discount: DiscountModel!
+}
+
+input CreateFulfillmentInput {
+  carrier: String
+  items: [FulfillmentItemInput!]!
+  orderId: String!
+  shippingMethodId: String
+  trackingNumber: String
+  trackingUrl: String
+  warehouseId: String
+}
+
+union CreateFulfillmentPayload = CreateFulfillmentSuccess | GqlNotFoundError | GqlValidationError
+
+type CreateFulfillmentSuccess {
+  fulfillment: FulfillmentModel!
+}
+
+input CreatePriceListInput {
+  currencyCode: String!
+  description: String
+  endsAt: DateTime
+  isDefault: Boolean
+  name: String!
+  priority: Int
+  startsAt: DateTime
+}
+
+union CreatePriceListPayload = CreatePriceListSuccess | GqlValidationError
+
+type CreatePriceListSuccess {
+  priceList: PriceListModel!
+}
+
+input CreateProductInput {
+  attributes: [AttributeValueInput!]
+  categoryIds: [String!]
+  collectionIds: [String!]
+  description: String
+  metaDescription: String
+  metaTitle: String
+  metadata: JSON
+  name: String!
+  ogImageUrl: String
+  shortDescription: String
+  slug: String
+  status: ProductStatus
+}
+
+union CreateProductPayload = CreateProductSuccess | GqlValidationError
+
+type CreateProductSuccess {
+  product: ProductModel!
+}
+
+input CreateReturnRequestInput {
+  items: [ReturnItemInput!]!
+  orderId: String!
+  reason: String!
+}
+
+union CreateReturnRequestPayload = CreateReturnRequestSuccess | GqlNotFoundError | GqlValidationError
+
+type CreateReturnRequestSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+input CreateSalesChannelInput {
+  defaultCurrencyCode: String
+  defaultLocale: String
+  description: String
+  metadata: JSON
+  name: String!
+  slug: String!
+}
+
+union CreateSalesChannelPayload = CreateSalesChannelSuccess | GqlValidationError
+
+type CreateSalesChannelSuccess {
+  salesChannel: SalesChannelModel!
+}
+
+input CreateShipmentInput {
+  carrier: String!
+  cityRecipientRef: String!
+  cost: Int!
+  description: String!
+  payerType: String!
+  recipientName: String!
+  recipientPhone: String!
+  senderRef: String
+  warehouseRecipientRef: String!
+  weight: Float!
+}
+
+union CreateShipmentPayload = CreateShipmentSuccess | GqlNotFoundError | GqlValidationError
+
+type CreateShipmentSuccess {
+  cost: Int!
+  estimatedDeliveryDate: String!
+  trackingNumber: String!
+}
+
+input CreateShippingMethodInput {
+  carrier: String
+  description: String
+  maxDeliveryDays: Int
+  minDeliveryDays: Int
+  name: String!
+}
+
+union CreateShippingMethodPayload = CreateShippingMethodSuccess | GqlValidationError
+
+type CreateShippingMethodSuccess {
+  shippingMethod: ShippingMethodModel!
+}
+
+input CreateShippingRateInput {
+  currencyCode: String!
+  maxOrderAmount: Int
+  minOrderAmount: Int
+  price: Int!
+  shippingMethodId: String!
+  shippingZoneId: String!
+}
+
+union CreateShippingRatePayload = CreateShippingRateSuccess | GqlValidationError
+
+type CreateShippingRateSuccess {
+  shippingRate: ShippingRateModel!
+}
+
+input CreateShippingZoneInput {
+  countryCodes: [String!]!
+  name: String!
+  postalCodePatterns: [String!]
+  stateCodes: [String!]
+}
+
+union CreateShippingZonePayload = CreateShippingZoneSuccess | GqlValidationError
+
+type CreateShippingZoneSuccess {
+  shippingZone: ShippingZoneModel!
+}
+
+input CreateTaxCategoryInput {
+  description: String
+  isDefault: Boolean
+  name: String!
+}
+
+union CreateTaxCategoryPayload = CreateTaxCategorySuccess | GqlValidationError
+
+type CreateTaxCategorySuccess {
+  taxCategory: TaxCategoryModel!
+}
+
+input CreateTaxRateInput {
+  isCompound: Boolean
+  name: String!
+  priority: Int
+  rate: Float!
+  taxCategoryId: String!
+  taxZoneId: String!
+}
+
+union CreateTaxRatePayload = CreateTaxRateSuccess | GqlValidationError
+
+type CreateTaxRateSuccess {
+  taxRate: TaxRateModel!
+}
+
+input CreateTaxZoneInput {
+  countryCodes: [String!]!
+  name: String!
+  postalCodePattern: String
+  stateCodes: [String!]
+}
+
+union CreateTaxZonePayload = CreateTaxZoneSuccess | GqlValidationError
+
+type CreateTaxZoneSuccess {
+  taxZone: TaxZoneModel!
+}
+
+input CreateVariantInput {
+  attributes: [AttributeValueInput!]
+  dimensions: DimensionsInput
+  name: String!
+  optionValueIds: [String!]
+  prices: [PriceInput!]!
+  sku: String!
+  weight: Float
+}
+
+union CreateVariantPayload = CreateVariantSuccess | GqlNotFoundError | GqlValidationError
+
+type CreateVariantSuccess {
+  variant: ProductVariantModel!
+}
+
+input CreateWarehouseInput {
+  address1: String
+  address2: String
+  city: String
+  code: String!
+  countryCode: String
+  isActive: Boolean
+  name: String!
+  postalCode: String
+  priority: Int
+  state: String
+}
+
+union CreateWarehousePayload = CreateWarehouseSuccess | GqlValidationError
+
+type CreateWarehouseSuccess {
+  warehouse: WarehouseModel!
+}
+
+input CreateWebhookSubscriptionGqlInput {
+  description: String
+  eventTypes: [String!]!
+  url: String!
+}
+
+union CreateWebhookSubscriptionPayload = GqlValidationError | WebhookSubscriptionSuccess
+
+type CreatedApiKeyModel {
+  apiKey: SalesChannelApiKeyModel!
+
+  """Raw key — shown only once, not stored"""
+  rawKey: String!
+}
+
+type CurrencyModel {
+  code: ID!
+  decimalPlaces: Int!
+  isActive: Boolean!
+  name: String!
+  symbol: String!
+}
+
+type CursorPageInfo {
+  endCursor: String
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+}
+
+type CustomerAddressModel {
+  city: String!
+  company: String
+  countryCode: String!
+  createdAt: DateTime!
+  firstName: String!
+  id: ID!
+  isDefaultBilling: Boolean!
+  isDefaultShipping: Boolean!
+  label: String
+  lastName: String!
+  line1: String!
+  line2: String
+  phone: String
+  postalCode: String!
+  state: String
+  updatedAt: DateTime!
+}
+
+type CustomerModel {
+  createdAt: DateTime!
+  email: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  phone: String
+  updatedAt: DateTime!
+}
+
+type CustomerPreferenceModel {
+  createdAt: DateTime!
+  currencyCode: String!
+  id: ID!
+  locale: String!
+  marketingOptIn: Boolean!
+  preferencesJson: JSON
+  updatedAt: DateTime!
+}
+
+type CustomerProfileModel {
+  addresses: [CustomerAddressModel!]!
+  createdAt: DateTime!
+  email: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  phone: String
+  preferences: CustomerPreferenceModel
+  updatedAt: DateTime!
+}
+
+"""
+A date-time string at UTC, such as 2019-12-03T09:54:33Z, compliant with the date-time format.
+"""
+scalar DateTime
+
+union DeactivateCouponPayload = DeactivateCouponSuccess | GqlCouponError | GqlNotFoundError
+
+type DeactivateCouponSuccess {
+  coupon: CouponModel!
+}
+
+union DeleteAddressPayload = DeleteAddressSuccess | GqlNotFoundError
+
+type DeleteAddressSuccess {
+  success: Boolean!
+}
+
+union DeleteAttributeDefinitionPayload = DeleteAttributeDefinitionSuccess | GqlNotFoundError | GqlValidationError
+
+type DeleteAttributeDefinitionSuccess {
+  success: Boolean!
+}
+
+union DeleteAttributeOptionPayload = DeleteAttributeOptionSuccess | GqlNotFoundError | GqlValidationError
+
+type DeleteAttributeOptionSuccess {
+  success: Boolean!
+}
+
+union DeleteCategoryPayload = DeleteCategorySuccess | GqlNotFoundError | GqlValidationError
+
+type DeleteCategorySuccess {
+  success: Boolean!
+}
+
+union DeleteCollectionPayload = DeleteCollectionSuccess | GqlNotFoundError
+
+type DeleteCollectionSuccess {
+  success: Boolean!
+}
+
+union DeleteCurrencyPayload = DeleteCurrencySuccess | GqlNotFoundError
+
+type DeleteCurrencySuccess {
+  success: Boolean!
+}
+
+union DeleteDiscountPayload = DeleteDiscountSuccess | GqlNotFoundError
+
+type DeleteDiscountSuccess {
+  success: Boolean!
+}
+
+union DeleteMediaPayload = DeleteMediaSuccess | GqlNotFoundError
+
+type DeleteMediaSuccess {
+  success: Boolean!
+}
+
+union DeletePriceListPayload = DeletePriceListSuccess | GqlNotFoundError
+
+type DeletePriceListSuccess {
+  success: Boolean!
+}
+
+union DeleteProductPayload = DeleteProductSuccess | GqlNotFoundError
+
+type DeleteProductSuccess {
+  success: Boolean!
+}
+
+union DeleteSalesChannelPayload = DeleteSalesChannelSuccess | GqlNotFoundError
+
+type DeleteSalesChannelSuccess {
+  salesChannel: SalesChannelModel!
+}
+
+union DeleteVariantPayload = DeleteVariantSuccess | GqlNotFoundError
+
+type DeleteVariantSuccess {
+  success: Boolean!
+}
+
+union DeleteWebhookSubscriptionPayload = DeleteWebhookSuccess | GqlNotFoundError
+
+type DeleteWebhookSuccess {
+  deleted: Boolean!
+}
+
+"""Unit of measurement for product dimensions"""
+enum DimensionUnit {
+  CM
+  IN
+}
+
+input DimensionsInput {
+  height: Float!
+  length: Float!
+  unit: DimensionUnit!
+  width: Float!
+}
+
+type DimensionsModel {
+  height: Float!
+  length: Float!
+  unit: DimensionUnit!
+  width: Float!
+}
+
+type DiscountModel {
+  createdAt: DateTime!
+  endsAt: DateTime
+  id: ID!
+  isActive: Boolean!
+  maximumDiscountAmount: Int
+  metadata: JSON
+  minimumOrderAmount: Int
+  name: String!
+  scope: DiscountScope!
+  startsAt: DateTime
+  type: DiscountType!
+  updatedAt: DateTime!
+  value: Int!
+}
+
+"""Scope to which the discount applies"""
+enum DiscountScope {
+  ORDER
+  PRODUCT
+  SHIPPING
+}
+
+"""Type of discount applied"""
+enum DiscountType {
+  FIXED_AMOUNT
+  FREE_SHIPPING
+  PERCENTAGE
+}
+
+type EventLogConnection {
+  edges: [EventLogEdge!]!
+  pageInfo: CursorPageInfo!
+  totalCount: Int!
+}
+
+type EventLogEdge {
+  cursor: String!
+  node: EventLogModel!
+}
+
+type EventLogModel {
+  actorId: String
+  actorType: String
+  aggregateId: String!
+  aggregateType: String!
+  createdAt: DateTime!
+  eventType: String!
+  id: ID!
+  payload: JSON!
+}
+
+type FieldErrorType {
+  field: String!
+  message: String!
+}
+
+input FinalizeCheckoutInput {
+  checkoutId: String!
+  paymentMethodId: String
+  paymentToken: String
+}
+
+union FinalizeCheckoutPayload = FinalizeCheckoutSuccess | GqlCheckoutError | GqlInsufficientStockError | GqlNotFoundError
+
+type FinalizeCheckoutSuccess {
+  order: OrderModel!
+  paymentIntent: PaymentIntentModel!
+}
+
+input FulfillmentItemInput {
+  orderItemId: String!
+  quantity: Int!
+}
+
+type FulfillmentModel {
+  deliveredAt: DateTime
+  id: ID!
+  orderId: String!
+  shippedAt: DateTime
+  shippingMethodId: String
+  status: FulfillmentStatus!
+  trackingNumber: String
+  trackingUrl: String
+  warehouseId: String
+}
+
+enum FulfillmentStatus {
+  CANCELLED
+  DELIVERED
+  PENDING
+  PROCESSING
+  SHIPPED
+}
+
+input GetCarrierRatesInput {
+  carrier: String!
+  cityRecipientRef: String!
+  citySenderRef: String!
+  cost: Int!
+  seatsAmount: Int
+  weight: Float!
+}
+
+type GqlCheckoutError implements UserError {
+  code: String!
+  message: String!
+  reason: CheckoutErrorReason!
+}
+
+type GqlCouponError implements UserError {
+  code: String!
+  message: String!
+  reason: CouponErrorReason!
+}
+
+type GqlInsufficientStockError implements UserError {
+  available: Int!
+  code: String!
+  message: String!
+  requested: Int!
+  variantId: String!
+}
+
+type GqlNotFoundError implements UserError {
+  code: String!
+  entity: String!
+  entityId: String!
+  message: String!
+}
+
+type GqlOrderStateError implements UserError {
+  allowedTransitions: [String!]!
+  code: String!
+  currentStatus: String!
+  message: String!
+}
+
+type GqlPaymentError implements UserError {
+  code: String!
+  message: String!
+}
+
+type GqlReturnStateError implements UserError {
+  allowedTransitions: [String!]!
+  code: String!
+  currentStatus: String!
+  message: String!
+}
+
+type GqlSalesChannelError {
+  code: String!
+  message: String!
+}
+
+type GqlValidationError implements UserError {
+  code: String!
+  fields: [FieldErrorType!]
+  message: String!
+}
+
+type InventoryItemModel {
+  allowBackorder: Boolean!
+  id: ID!
+  stockLevels: [StockLevelModel!]
+  trackInventory: Boolean!
+  variantId: String!
+}
+
+type InventoryMovementModel {
+  createdAt: DateTime!
+  createdBy: String
+  id: ID!
+  note: String
+  quantity: Int!
+  referenceId: String
+  referenceType: String
+  stockLevelId: String!
+  type: InventoryMovementType!
+}
+
+"""Type of inventory movement"""
+enum InventoryMovementType {
+  ADJUSTMENT
+  RECEIPT
+  RETURN
+  SALE
+  TRANSFER
+}
+
+type InventoryReservationModel {
+  checkoutId: String
+  createdAt: DateTime!
+  expiresAt: DateTime!
+  id: ID!
+  orderId: String
+  quantity: Int!
+  status: ReservationStatus!
+  stockLevelId: String!
+}
+
+input ItemConditionInput {
+  condition: ReturnItemCondition!
+  returnItemId: String!
+}
+
+"""
+The \`JSON\` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
+scalar JSON @specifiedBy(url: "http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf")
+
+input ListEventLogsInput {
+  after: String
+  aggregateId: String
+  aggregateType: String
+  eventType: String
+  first: Int = 20
+}
+
+input ListOrdersInput {
+  after: String
+  dateFrom: DateTime
+  dateTo: DateTime
+  first: Int = 20
+  status: OrderStatus
+}
+
+input ListReturnsInput {
+  after: String
+  dateFrom: DateTime
+  dateTo: DateTime
+  first: Int = 20
+  orderId: String
+  status: ReturnRequestStatus
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+}
+
+union LoginPayload = AuthenticationError | LoginSuccess
+
+type LoginSuccess {
+  accessToken: String!
+  customer: CustomerModel!
+}
+
+type LogoutPayload {
+  success: Boolean!
+}
+
+type MediaAssetModel {
+  altText: String
+  createdAt: DateTime!
+  fileSize: Int
+  height: Int
+  id: ID!
+  mimeType: String!
+  position: Int!
+  type: MediaType!
+  url: String!
+  width: Int
+}
+
+"""Type of media asset"""
+enum MediaType {
+  DOCUMENT
+  IMAGE
+  VIDEO
+}
+
+type Money {
+  amount: Int!
+  currency: String!
+}
+
+type Mutation {
+  addAddress(input: CreateAddressInput!): AddAddressPayload!
+  addToCart(input: AddToCartInput!): AddToCartPayload!
+  adjustStock(input: AdjustStockInput!): AdjustStockPayload!
+  adminLogin(input: LoginInput!): AdminLoginPayload!
+  adminLogout: LogoutPayload!
+  adminRefreshToken: RefreshTokenPayload!
+  applyCoupon(cartId: String!, code: String!): ApplyCouponPayload!
+  approveReturn(input: ApproveReturnInput!): ApproveReturnPayload!
+  archiveProduct(id: String!): ArchiveProductPayload!
+  assignCategoriesToChannel(input: AssignCategoriesToChannelInput!): AssignChannelPayload!
+  assignCollectionsToChannel(input: AssignCollectionsToChannelInput!): AssignChannelPayload!
+  assignProductsToChannel(input: AssignProductsToChannelInput!): AssignChannelPayload!
+  assignShippingMethodsToChannel(input: AssignShippingMethodsToChannelInput!): AssignChannelPayload!
+  cancelOrder(input: CancelOrderInput!): CancelOrderPayload!
+  cancelReturn(reason: String, returnRequestId: String!): CancelReturnPayload!
+  clearCart(cartId: String!): ClearCartPayload!
+  completeReturnInspection(input: CompleteInspectionInput!): CompleteInspectionPayload!
+  confirmMediaUpload(id: String!): ConfirmMediaUploadPayload!
+  createAttributeDefinition(input: CreateAttributeDefinitionInput!): CreateAttributeDefinitionPayload!
+  createAttributeOption(definitionId: String!, input: CreateAttributeOptionInput!): CreateAttributeOptionPayload!
+  createCart(input: CreateCartInput!): CreateCartPayload!
+  createCategory(input: CreateCategoryInput!): CreateCategoryPayload!
+  createCheckout(input: CreateCheckoutInput!): CreateCheckoutPayload!
+  createCollection(input: CreateCollectionInput!): CreateCollectionPayload!
+  createContentPage(input: CreateContentPageInput!): ContentPageModel!
+  createCoupon(input: CreateCouponInput!): CreateCouponPayload!
+  createCurrency(input: CreateCurrencyInput!): CreateCurrencyPayload!
+  createDiscount(input: CreateDiscountInput!): CreateDiscountPayload!
+  createFulfillment(input: CreateFulfillmentInput!): CreateFulfillmentPayload!
+  createPriceList(input: CreatePriceListInput!): CreatePriceListPayload!
+  createProduct(input: CreateProductInput!): CreateProductPayload!
+  createProductVariant(input: CreateVariantInput!, productId: String!): CreateVariantPayload!
+  createReturnRequest(input: CreateReturnRequestInput!): CreateReturnRequestPayload!
+  createSalesChannel(input: CreateSalesChannelInput!): CreateSalesChannelPayload!
+  createSalesChannelApiKey(channelId: String!, label: String): CreateApiKeyPayload!
+  createShipment(input: CreateShipmentInput!): CreateShipmentPayload!
+  createShippingMethod(input: CreateShippingMethodInput!): CreateShippingMethodPayload!
+  createShippingRate(input: CreateShippingRateInput!): CreateShippingRatePayload!
+  createShippingZone(input: CreateShippingZoneInput!): CreateShippingZonePayload!
+  createTaxCategory(input: CreateTaxCategoryInput!): CreateTaxCategoryPayload!
+  createTaxRate(input: CreateTaxRateInput!): CreateTaxRatePayload!
+  createTaxZone(input: CreateTaxZoneInput!): CreateTaxZonePayload!
+  createWarehouse(input: CreateWarehouseInput!): CreateWarehousePayload!
+  createWebhookSubscription(input: CreateWebhookSubscriptionGqlInput!): CreateWebhookSubscriptionPayload!
+  deactivateCoupon(id: String!): DeactivateCouponPayload!
+  deleteAddress(id: String!): DeleteAddressPayload!
+  deleteAttributeDefinition(id: String!): DeleteAttributeDefinitionPayload!
+  deleteAttributeOption(id: String!): DeleteAttributeOptionPayload!
+  deleteCategory(id: String!): DeleteCategoryPayload!
+  deleteCollection(id: String!): DeleteCollectionPayload!
+  deleteContentPage(id: String!): Boolean!
+  deleteCurrency(code: String!): DeleteCurrencyPayload!
+  deleteDiscount(id: String!): DeleteDiscountPayload!
+  deleteMedia(id: String!): DeleteMediaPayload!
+  deletePriceList(id: String!): DeletePriceListPayload!
+  deleteProduct(id: String!): DeleteProductPayload!
+  deleteProductVariant(id: String!): DeleteVariantPayload!
+  deleteSalesChannel(id: String!): DeleteSalesChannelPayload!
+  deleteSetting(key: String!): Boolean!
+  deleteWebhookSubscription(id: String!): DeleteWebhookSubscriptionPayload!
+  finalizeCheckout(input: FinalizeCheckoutInput!): FinalizeCheckoutPayload!
+  loginCustomer(input: LoginInput!): LoginPayload!
+  logoutCustomer: LogoutPayload!
+  publishContentPage(id: String!): ContentPageModel
+  publishProduct(id: String!): PublishProductPayload!
+  receiveReturn(returnRequestId: String!): ReceiveReturnPayload!
+  recordReturnShipment(input: RecordShipmentInput!): RecordReturnShipmentPayload!
+  refreshToken: RefreshTokenPayload!
+  refundPayment(input: ProcessRefundInput!): RefundPaymentPayload!
+  registerCustomer(input: RegisterInput!): RegisterPayload!
+  reindexProducts: ReindexProductsPayload!
+  rejectReturn(input: RejectReturnInput!): RejectReturnPayload!
+  releaseReservation(id: String!): ReleaseReservationPayload!
+  removeCartItem(cartId: String!, variantId: String!): RemoveCartItemPayload!
+  removeCategoriesFromChannel(input: AssignCategoriesToChannelInput!): AssignChannelPayload!
+  removeCollectionsFromChannel(input: AssignCollectionsToChannelInput!): AssignChannelPayload!
+  removeCoupon(cartId: String!, code: String!): RemoveCouponPayload!
+  removeProductsFromChannel(input: AssignProductsToChannelInput!): AssignChannelPayload!
+  removeShippingMethodsFromChannel(input: AssignShippingMethodsToChannelInput!): AssignChannelPayload!
+  removeVariantPrice(currencyCode: String!, priceListId: String, variantId: String!): RemoveVariantPricePayload!
+  reorderMedia(ids: [String!]!, productId: String, variantId: String): [MediaAssetModel!]!
+  requestMediaUpload(input: RequestMediaUploadInput!): RequestMediaUploadPayload!
+  requestPasswordReset(email: String!): RequestPasswordResetSuccess!
+  reserveStock(input: ReserveStockInput!): ReserveStockPayload!
+  resetPassword(input: ResetPasswordInput!): ResetPasswordPayload!
+  revokeSalesChannelApiKey(keyId: String!): RevokeApiKeyPayload!
+  rotateWebhookSecret(id: String!): RotateWebhookSecretPayload!
+  selectShippingMethod(input: SelectShippingMethodInput!): CheckoutStepPayload!
+  setBillingAddress(input: SetAddressInput!): CheckoutStepPayload!
+  setCheckoutEmail(input: SetCheckoutEmailInput!): CheckoutStepPayload!
+  setShippingAddress(input: SetAddressInput!): CheckoutStepPayload!
+  setVariantPrice(input: SetVariantPriceInput!): SetVariantPricePayload!
+  startReturnInspection(returnRequestId: String!): ReceiveReturnPayload!
+  updateAddress(id: String!, input: UpdateAddressInput!): UpdateAddressPayload!
+  updateAttributeDefinition(id: String!, input: UpdateAttributeDefinitionInput!): UpdateAttributeDefinitionPayload!
+  updateAttributeOption(id: String!, input: UpdateAttributeOptionInput!): UpdateAttributeOptionPayload!
+  updateCartItem(input: UpdateCartItemInput!): UpdateCartItemPayload!
+  updateCategory(id: String!, input: UpdateCategoryInput!): UpdateCategoryPayload!
+  updateCollection(id: String!, input: UpdateCollectionInput!): UpdateCollectionPayload!
+  updateContentPage(id: String!, input: UpdateContentPageInput!): ContentPageModel
+  updateCurrency(code: String!, input: UpdateCurrencyInput!): UpdateCurrencyPayload!
+  updateDiscount(id: String!, input: UpdateDiscountInput!): UpdateDiscountPayload!
+  updateFulfillmentStatus(fulfillmentId: String!, status: FulfillmentStatus!): UpdateFulfillmentStatusPayload!
+  updateMyPreferences(input: UpdatePreferencesInput!): UpdatePreferencesPayload!
+  updateMyProfile(input: UpdateProfileInput!): UpdateProfilePayload!
+  updatePriceList(id: String!, input: CreatePriceListInput!): UpdatePriceListPayload!
+  updateProduct(id: String!, input: UpdateProductInput!): UpdateProductPayload!
+  updateProductVariant(id: String!, input: UpdateVariantInput!): UpdateVariantPayload!
+  updateSalesChannel(input: UpdateSalesChannelInput!): UpdateSalesChannelPayload!
+  updateSetting(input: UpdateSettingInput!): StoreSettingModel!
+  updateWarehouse(id: String!, input: UpdateWarehouseInput!): UpdateWarehousePayload!
+  updateWebhookSubscription(input: UpdateWebhookSubscriptionGqlInput!): UpdateWebhookSubscriptionPayload!
+}
+
+enum NotificationChannel {
+  EMAIL
+  PUSH
+  SMS
+}
+
+enum NotificationLogEvent {
+  BOUNCED
+  CLICKED
+  DELIVERED
+  FAILED
+  OPENED
+  QUEUED
+  SENT
+}
+
+type NotificationLogModel {
+  createdAt: DateTime!
+  errorMessage: String
+  event: NotificationLogEvent!
+  id: ID!
+  notificationMessageId: String!
+  providerResponse: JSON
+}
+
+type NotificationMessageModel {
+  body: String!
+  channel: NotificationChannel!
+  context: JSON
+  createdAt: DateTime!
+  id: ID!
+  logs: [NotificationLogModel!]
+  recipient: String!
+  sentAt: DateTime
+  status: NotificationMessageStatus!
+  subject: String
+  templateId: String
+}
+
+enum NotificationMessageStatus {
+  BOUNCED
+  DELIVERED
+  FAILED
+  PENDING
+  SENT
+}
+
+type NotificationTemplateModel {
+  bodyTemplate: String!
+  channel: NotificationChannel!
+  createdAt: DateTime!
+  id: ID!
+  isActive: Boolean!
+  locale: String!
+  slug: String!
+  subjectTemplate: String
+  updatedAt: DateTime!
+}
+
+type OptionDefinitionModel {
+  id: ID!
+  name: String!
+  values: [OptionValueModel!]!
+}
+
+type OptionValueModel {
+  id: ID!
+  value: String!
+}
+
+type OrderAddressSnapshotModel {
+  city: String!
+  company: String
+  countryCode: String!
+  firstName: String!
+  id: ID!
+  lastName: String!
+  line1: String!
+  line2: String
+  phone: String
+  postalCode: String!
+  state: String
+}
+
+type OrderConnection {
+  edges: [OrderEdge!]!
+  pageInfo: CursorPageInfo!
+  totalCount: Int!
+}
+
+type OrderEdge {
+  cursor: String!
+  node: OrderModel!
+}
+
+type OrderItemModel {
+  discountAmount: Int!
+  id: ID!
+  lineTotal: Int!
+  orderId: String!
+  productName: String!
+  quantity: Int!
+  sku: String!
+  taxAmount: Int!
+  unitPrice: Int!
+  variantId: String
+  variantName: String!
+}
+
+type OrderModel {
+  billingAddress: OrderAddressSnapshotModel!
+  currencyCode: String!
+  customerId: String
+  discountTotal: Int!
+  email: String!
+  grandTotal: Int!
+  id: ID!
+  items: [OrderItemModel!]!
+  metadata: JSON
+  notes: String
+  number: String!
+  placedAt: DateTime!
+  shippingAddress: OrderAddressSnapshotModel!
+  shippingMethodName: String!
+  shippingTotal: Int!
+  status: OrderStatus!
+  statusHistory: [OrderStatusHistoryModel!]!
+  subtotal: Int!
+  taxTotal: Int!
+}
+
+enum OrderStatus {
+  CANCELLED
+  COMPLETED
+  FULFILLED
+  ON_HOLD
+  PAID
+  PARTIALLY_FULFILLED
+  PARTIALLY_REFUNDED
+  PAYMENT_PENDING
+  PLACED
+  REFUNDED
+}
+
+type OrderStatusHistoryModel {
+  changedBy: String
+  createdAt: DateTime!
+  fromStatus: OrderStatus
+  id: ID!
+  note: String
+  orderId: String!
+  toStatus: OrderStatus!
+}
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  limit: Int!
+  page: Int!
+  total: Int!
+}
+
+type PaymentIntentModel {
+  amount: Int!
+  currencyCode: String!
+  externalId: String
+  id: ID!
+  orderId: String!
+  provider: String!
+  status: PaymentIntentStatus!
+}
+
+enum PaymentIntentStatus {
+  CANCELLED
+  FAILED
+  PROCESSING
+  REQUIRES_PAYMENT
+  SUCCEEDED
+}
+
+type PermissionModel {
+  id: ID!
+  key: String!
+}
+
+input PriceInput {
+  amount: Int!
+  currencyCode: String!
+  priceListId: String
+}
+
+type PriceListModel {
+  createdAt: DateTime!
+  currencyCode: String!
+  description: String
+  endsAt: DateTime
+  id: ID!
+  isDefault: Boolean!
+  name: String!
+  priority: Int!
+  startsAt: DateTime
+  updatedAt: DateTime!
+}
+
+type PriceRangeModel {
+  max: Money!
+  min: Money!
+}
+
+input ProcessRefundInput {
+  amount: Int!
+  orderId: String!
+  reason: String
+}
+
+type ProductAttributeValueModel {
+  attributeDefinitionId: String!
+  id: ID!
+  value: JSON!
+}
+
+type ProductConnection {
+  edges: [ProductEdge!]!
+  pageInfo: CursorPageInfo!
+  totalCount: Int!
+}
+
+type ProductEdge {
+  cursor: String!
+  node: ProductModel!
+}
+
+input ProductFilterInput {
+  attributes: [AttributeFilterInput!]
+  categorySlug: String
+  collectionSlug: String
+  currency: String
+  maxPrice: Int
+  minPrice: Int
+  search: String
+  status: ProductStatus
+}
+
+type ProductModel {
+  attributeValues: [ProductAttributeValueModel!]!
+  categories: [CategoryModel!]!
+  collections: [CollectionModel!]!
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  media: [MediaAssetModel!]!
+  metaDescription: String
+  metaTitle: String
+  metadata: JSON
+  name: String!
+  ogImageUrl: String
+  optionDefinitions: [OptionDefinitionModel!]!
+  priceRange: PriceRangeModel
+  shortDescription: String
+  slug: String!
+  status: ProductStatus!
+  updatedAt: DateTime!
+  variants: [ProductVariantModel!]!
+}
+
+"""Fields available for sorting products"""
+enum ProductSortField {
+  CREATED_AT
+  NAME
+  POSITION
+  PRICE
+}
+
+input ProductSortInput {
+  direction: SortDirection! = ASC
+  field: ProductSortField!
+}
+
+"""Product lifecycle status"""
+enum ProductStatus {
+  ACTIVE
+  ARCHIVED
+  DRAFT
+}
+
+type ProductVariantModel {
+  attributeValues: [VariantAttributeValueModel!]!
+  createdAt: DateTime!
+  dimensions: DimensionsModel
+  id: ID!
+  media: [MediaAssetModel!]!
+  name: String!
+  optionValues: [OptionValueModel!]!
+  position: Int!
+  prices: [VariantPriceModel!]!
+  sku: String!
+  updatedAt: DateTime!
+  weight: Float
+}
+
+union PublishProductPayload = GqlNotFoundError | GqlValidationError | PublishProductSuccess
+
+type PublishProductSuccess {
+  product: ProductModel!
+}
+
+type Query {
+  adminOrder(id: String!): OrderModel
+  adminOrders(input: ListOrdersInput!): OrderConnection!
+  adminReturnRequest(id: String!): ReturnRequestModel
+  adminReturnRequests(input: ListReturnsInput!): ReturnRequestConnection!
+  allSettings(limit: Int = 100): [StoreSettingModel!]!
+  attributeDefinition(id: String, slug: String): AttributeDefinitionModel
+  attributeDefinitions(limit: Int = 20, page: Int = 1): AttributeDefinitionConnection!
+  availableShippingMethods(countryCode: String!, currencyCode: String!, stateCode: String, subtotal: Int!): [ShippingMethodQuote!]!
+  cart(id: String, token: String): CartModel
+  categories(parentId: String): [CategoryModel!]!
+  category(slug: String!): CategoryModel
+  checkout(id: String!): CheckoutModel
+  collection(slug: String!): CollectionModel
+  collections(after: String, first: Int = 20): CollectionConnection!
+  contentPage(slug: String!): ContentPageModel
+  contentPages(limit: Int = 20, page: Int = 1, status: ContentPageStatus): ContentPageConnection!
+  coupons: [CouponModel!]!
+  currencies: [CurrencyModel!]!
+  discounts(includeInactive: Boolean): [DiscountModel!]!
+  eventLogs(input: ListEventLogsInput!): EventLogConnection!
+  getCarrierRates(input: GetCarrierRatesInput!): [CarrierRateModel!]!
+  inventoryItem(variantId: String!): InventoryItemModel
+  inventoryMovements(limit: Int, stockLevelId: String!): [InventoryMovementModel!]!
+  me: CustomerProfileModel
+  myAddresses: [CustomerAddressModel!]!
+  myPreferences: CustomerPreferenceModel
+  notificationMessage(id: String!): NotificationMessageModel
+  notificationMessages(channel: String, first: Int = 20, status: String): [NotificationMessageModel!]!
+  notificationTemplates: [NotificationTemplateModel!]!
+  order(id: String!): OrderModel
+  orders(after: String, first: Int = 20, status: OrderStatus): OrderConnection!
+  paymentIntent(orderId: String!): PaymentIntentModel
+  priceLists: [PriceListModel!]!
+  product(id: String, slug: String): ProductModel
+  products(after: String, filter: ProductFilterInput, first: Int = 20, sort: ProductSortInput): ProductConnection!
+  publicSettings: [StoreSettingModel!]!
+  returnRequest(id: String!): ReturnRequestModel
+  returnRequests(after: String, first: Int = 20, status: ReturnRequestStatus): ReturnRequestConnection!
+  salesChannel(id: String!): SalesChannelModel
+  salesChannels: [SalesChannelModel!]!
+  searchCarrierCities(input: SearchCitiesInput!): [CarrierCityModel!]!
+  searchCarrierWarehouses(input: SearchWarehousesInput!): [CarrierWarehouseModel!]!
+  searchProducts(input: SearchProductsInput!): SearchProductsPayload!
+  settingsByGroup(group: String!, limit: Int = 100): [StoreSettingModel!]!
+  shippingMethods: [ShippingMethodModel!]!
+  shippingRates: [ShippingRateModel!]!
+  shippingZones: [ShippingZoneModel!]!
+  stockLevel(variantId: String!, warehouseId: String!): StockLevelModel
+  taxCategories: [TaxCategoryModel!]!
+  taxRates: [TaxRateModel!]!
+  taxZones: [TaxZoneModel!]!
+  trackShipment(carrier: String!, trackingNumber: String!): TrackingResultModel!
+  warehouses: [WarehouseModel!]!
+  webhookDeliveries(subscriptionId: String!): [WebhookDeliveryModel!]!
+  webhookSubscription(id: String!): WebhookSubscriptionModel
+  webhookSubscriptions: [WebhookSubscriptionModel!]!
+}
+
+union ReceiveReturnPayload = GqlNotFoundError | GqlReturnStateError | ReceiveReturnSuccess
+
+type ReceiveReturnSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+union RecordReturnShipmentPayload = GqlNotFoundError | GqlReturnStateError | GqlValidationError | RecordReturnShipmentSuccess
+
+type RecordReturnShipmentSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+input RecordShipmentInput {
+  carrier: String!
+  returnRequestId: String!
+  trackingNumber: String!
+}
+
+union RefreshTokenPayload = AuthenticationError | RefreshTokenSuccess
+
+type RefreshTokenSuccess {
+  accessToken: String!
+}
+
+type RefundModel {
+  amount: Int!
+  currencyCode: String!
+  id: ID!
+  orderId: String!
+  paymentTransactionId: String
+  processedAt: DateTime
+  reason: String
+  status: RefundStatus!
+}
+
+union RefundPaymentPayload = GqlNotFoundError | GqlPaymentError | RefundPaymentSuccess
+
+type RefundPaymentSuccess {
+  refund: RefundModel!
+}
+
+enum RefundStatus {
+  APPROVED
+  PENDING
+  PROCESSED
+  REJECTED
+}
+
+input RegisterInput {
+  email: String!
+  firstName: String!
+  lastName: String!
+  password: String!
+}
+
+union RegisterPayload = AuthenticationError | GqlValidationError | RegisterSuccess
+
+type RegisterSuccess {
+  accessToken: String!
+  customer: CustomerModel!
+}
+
+union ReindexProductsPayload = GqlValidationError | ReindexProductsSuccess
+
+type ReindexProductsSuccess {
+  jobId: String!
+  message: String!
+}
+
+input RejectReturnInput {
+  adminNotes: String!
+  returnRequestId: String!
+}
+
+union RejectReturnPayload = GqlNotFoundError | GqlReturnStateError | RejectReturnSuccess
+
+type RejectReturnSuccess {
+  returnRequest: ReturnRequestModel!
+}
+
+union ReleaseReservationPayload = GqlNotFoundError | GqlValidationError | ReleaseReservationSuccess
+
+type ReleaseReservationSuccess {
+  reservation: InventoryReservationModel!
+}
+
+union RemoveCartItemPayload = GqlNotFoundError | RemoveCartItemSuccess
+
+type RemoveCartItemSuccess {
+  cart: CartModel!
+}
+
+union RemoveCouponPayload = GqlNotFoundError | RemoveCouponSuccess
+
+type RemoveCouponSuccess {
+  cart: CartModel!
+}
+
+union RemoveVariantPricePayload = GqlNotFoundError | RemoveVariantPriceSuccess
+
+type RemoveVariantPriceSuccess {
+  success: Boolean!
+}
+
+input RequestMediaUploadInput {
+  fileName: String!
+  mimeType: String!
+  productId: String
+  variantId: String
+}
+
+union RequestMediaUploadPayload = GqlValidationError | RequestMediaUploadSuccess
+
+type RequestMediaUploadSuccess {
+  mediaAsset: MediaAssetModel!
+  uploadUrl: String!
+}
+
+type RequestPasswordResetSuccess {
+  success: Boolean!
+}
+
+"""Status of an inventory reservation"""
+enum ReservationStatus {
+  CONFIRMED
+  EXPIRED
+  PENDING
+  RELEASED
+}
+
+input ReserveStockInput {
+  expiresAt: DateTime!
+  quantity: Int!
+  variantId: String!
+  warehouseId: String!
+}
+
+union ReserveStockPayload = GqlInsufficientStockError | GqlNotFoundError | GqlValidationError | ReserveStockSuccess
+
+type ReserveStockSuccess {
+  reservation: InventoryReservationModel!
+}
+
+input ResetPasswordInput {
+  newPassword: String!
+  token: String!
+}
+
+union ResetPasswordPayload = GqlNotFoundError | GqlValidationError | ResetPasswordSuccess
+
+type ResetPasswordSuccess {
+  success: Boolean!
+}
+
+input RestockItemInput {
+  returnItemId: String!
+  warehouseId: String!
+}
+
+enum ReturnItemCondition {
+  DAMAGED
+  LIKE_NEW
+  MISSING_PARTS
+  UNOPENED
+  USED
+}
+
+input ReturnItemInput {
+  note: String
+  orderItemId: String!
+  quantity: Int!
+  reason: ReturnItemReason!
+}
+
+type ReturnItemModel {
+  condition: ReturnItemCondition
+  createdAt: DateTime!
+  id: ID!
+  note: String
+  orderItemId: String!
+  quantity: Int!
+  reason: ReturnItemReason!
+  returnRequestId: String!
+  updatedAt: DateTime!
+}
+
+enum ReturnItemReason {
+  CHANGED_MIND
+  DAMAGED_IN_TRANSIT
+  DEFECTIVE
+  NOT_AS_DESCRIBED
+  OTHER
+  SIZE_FIT
+  WRONG_ITEM
+}
+
+type ReturnRequestConnection {
+  edges: [ReturnRequestEdge!]!
+  pageInfo: CursorPageInfo!
+  totalCount: Int!
+}
+
+type ReturnRequestEdge {
+  cursor: String!
+  node: ReturnRequestModel!
+}
+
+type ReturnRequestModel {
+  adminNotes: String
+  createdAt: DateTime!
+  currencyCode: String
+  customerId: String
+  id: ID!
+  items: [ReturnItemModel!]!
+  orderId: String!
+  reason: String!
+  refundAmount: Int
+  shipment: ReturnShipmentModel
+  status: ReturnRequestStatus!
+  updatedAt: DateTime!
+}
+
+enum ReturnRequestStatus {
+  APPROVED
+  CANCELLED
+  INSPECTING
+  ITEMS_RECEIVED
+  ITEMS_SHIPPED
+  REFUND_ISSUED
+  REJECTED
+  REQUESTED
+}
+
+type ReturnShipmentModel {
+  carrier: String!
+  createdAt: DateTime!
+  id: ID!
+  receivedAt: DateTime
+  returnRequestId: String!
+  shippedAt: DateTime
+  trackingNumber: String!
+  updatedAt: DateTime!
+}
+
+union RevokeApiKeyPayload = GqlNotFoundError | GqlSalesChannelError | RevokeApiKeySuccess
+
+type RevokeApiKeySuccess {
+  apiKey: SalesChannelApiKeyModel!
+}
+
+type RoleModel {
+  id: ID!
+  name: String!
+  permissions: [PermissionModel!]!
+}
+
+type RotateSecretSuccess {
+  secret: String!
+  subscription: WebhookSubscriptionModel!
+}
+
+union RotateWebhookSecretPayload = GqlNotFoundError | RotateSecretSuccess
+
+type SalesChannelApiKeyModel {
+  createdAt: DateTime!
+  expiresAt: DateTime
+  id: ID!
+  isActive: Boolean!
+  keyPrefix: String!
+  label: String
+  lastUsedAt: DateTime
+  salesChannelId: String!
+}
+
+type SalesChannelModel {
+  apiKeys: [SalesChannelApiKeyModel!]!
+  createdAt: DateTime!
+  defaultCurrencyCode: String!
+  defaultLocale: String!
+  description: String
+  id: ID!
+  isActive: Boolean!
+  metadata: JSON
+  name: String!
+  slug: String!
+  updatedAt: DateTime!
+}
+
+input SearchCitiesInput {
+  carrier: String!
+  query: String!
+}
+
+input SearchFilterInput {
+  field: String!
+  values: [String!]!
+}
+
+type SearchHitModel {
+  description: String
+  id: String!
+  imageUrl: String
+
+  """Lowest variant price in cents"""
+  price: Int
+
+  """Relevance score from Meilisearch"""
+  score: Float
+  slug: String!
+  title: String!
+}
+
+input SearchProductsInput {
+  filters: [SearchFilterInput!]
+  limit: Int = 20
+  page: Int = 1
+  query: String!
+
+  """
+  Sort expression, e.g. "price:asc"
+  """
+  sort: String
+}
+
+union SearchProductsPayload = GqlValidationError | SearchProductsSuccess
+
+type SearchProductsSuccess {
+  result: SearchResultModel!
+}
+
+type SearchResultModel {
+  facetDistribution: JSON
+  hits: [SearchHitModel!]!
+  processingTimeMs: Int!
+  query: String!
+  totalHits: Int!
+}
+
+input SearchWarehousesInput {
+  carrier: String!
+  cityRef: String!
+  query: String
+}
+
+input SelectShippingMethodInput {
+  checkoutId: String!
+  shippingMethodId: String!
+}
+
+input SetAddressInput {
+  checkoutId: String!
+  city: String!
+  company: String
+  countryCode: String!
+  firstName: String!
+  lastName: String!
+  line1: String!
+  line2: String
+  phone: String
+  postalCode: String!
+  sameAsShipping: Boolean = false
+  state: String
+}
+
+input SetCheckoutEmailInput {
+  checkoutId: String!
+  email: String!
+}
+
+input SetVariantPriceInput {
+  amount: Int!
+  compareAtAmount: Int
+  currencyCode: String!
+  priceListId: String
+  variantId: String!
+}
+
+union SetVariantPricePayload = GqlValidationError | SetVariantPriceSuccess
+
+type SetVariantPriceSuccess {
+  variantPrice: VariantPriceModel!
+}
+
+type ShippingMethodModel {
+  carrier: String
+  description: String
+  id: ID!
+  isActive: Boolean!
+  maxDeliveryDays: Int
+  minDeliveryDays: Int
+  name: String!
+}
+
+type ShippingMethodQuote {
+  carrier: String
+  currencyCode: String!
+  description: String
+  maxDeliveryDays: Int
+  minDeliveryDays: Int
+  name: String!
+  price: Int!
+  shippingMethodId: ID!
+}
+
+type ShippingRateModel {
+  currencyCode: String!
+  id: ID!
+  maxOrderAmount: Int
+  minOrderAmount: Int
+  price: Int!
+  shippingMethodId: String!
+  shippingZoneId: String!
+}
+
+type ShippingZoneModel {
+  countryCodes: [String!]!
+  id: ID!
+  name: String!
+  postalCodePatterns: [String!]!
+  stateCodes: [String!]!
+}
+
+"""Sort direction for list queries"""
+enum SortDirection {
+  ASC
+  DESC
+}
+
+enum StepStatus {
+  COMPLETED
+  PENDING
+  SKIPPED
+}
+
+type StockLevelModel {
+  available: Int!
+  id: ID!
+  inventoryItemId: String!
+  onHand: Int!
+  reserved: Int!
+  warehouseId: String!
+}
+
+type StoreSettingModel {
+  createdAt: DateTime!
+  group: String!
+  id: ID!
+  isPublic: Boolean!
+  key: String!
+  updatedAt: DateTime!
+  value: JSON!
+}
+
+type TaxCategoryModel {
+  description: String
+  id: ID!
+  isDefault: Boolean!
+  name: String!
+}
+
+type TaxRateModel {
+  id: ID!
+  isCompound: Boolean!
+  name: String!
+  priority: Int!
+  rate: Float!
+  taxCategoryId: String!
+  taxZoneId: String!
+}
+
+type TaxZoneModel {
+  countryCodes: [String!]!
+  id: ID!
+  name: String!
+  postalCodePattern: String
+  stateCodes: [String!]!
+}
+
+type TrackingResultModel {
+  deliveryDate: String
+  receivedBy: String
+  status: String!
+  statusCode: Int!
+}
+
+input UpdateAddressInput {
+  city: String
+  company: String
+  countryCode: String
+  firstName: String
+  isDefaultBilling: Boolean
+  isDefaultShipping: Boolean
+  label: String
+  lastName: String
+  line1: String
+  line2: String
+  phone: String
+  postalCode: String
+  state: String
+}
+
+union UpdateAddressPayload = GqlNotFoundError | GqlValidationError | UpdateAddressSuccess
+
+type UpdateAddressSuccess {
+  address: CustomerAddressModel!
+}
+
+input UpdateAttributeDefinitionInput {
+  isFilterable: Boolean
+  isVisible: Boolean
+  name: String
+  position: Float
+}
+
+union UpdateAttributeDefinitionPayload = GqlNotFoundError | GqlValidationError | UpdateAttributeDefinitionSuccess
+
+type UpdateAttributeDefinitionSuccess {
+  definition: AttributeDefinitionModel!
+}
+
+input UpdateAttributeOptionInput {
+  label: String
+  position: Float
+}
+
+union UpdateAttributeOptionPayload = GqlNotFoundError | GqlValidationError | UpdateAttributeOptionSuccess
+
+type UpdateAttributeOptionSuccess {
+  option: AttributeOptionModel!
+}
+
+input UpdateCartItemInput {
+  cartId: String!
+  quantity: Int!
+  variantId: String!
+}
+
+union UpdateCartItemPayload = GqlInsufficientStockError | GqlNotFoundError | GqlValidationError | UpdateCartItemSuccess
+
+type UpdateCartItemSuccess {
+  cart: CartModel!
+}
+
+input UpdateCategoryInput {
+  description: String
+  metaDescription: String
+  metaTitle: String
+  name: String
+  parentId: String
+  position: Int
+}
+
+union UpdateCategoryPayload = GqlNotFoundError | GqlValidationError | UpdateCategorySuccess
+
+type UpdateCategorySuccess {
+  category: CategoryModel!
+}
+
+input UpdateCollectionInput {
+  description: String
+  name: String
+}
+
+union UpdateCollectionPayload = GqlNotFoundError | GqlValidationError | UpdateCollectionSuccess
+
+type UpdateCollectionSuccess {
+  collection: CollectionModel!
+}
+
+input UpdateContentPageInput {
+  body: String
+  seoDescription: String
+  seoTitle: String
+  status: ContentPageStatus
+  title: String
+}
+
+input UpdateCurrencyInput {
+  decimalPlaces: Int
+  isActive: Boolean
+  name: String
+  symbol: String
+}
+
+union UpdateCurrencyPayload = GqlNotFoundError | GqlValidationError | UpdateCurrencySuccess
+
+type UpdateCurrencySuccess {
+  currency: CurrencyModel!
+}
+
+input UpdateDiscountInput {
+  endsAt: DateTime
+  isActive: Boolean
+  maximumDiscountAmount: Int
+  metadata: JSON
+  minimumOrderAmount: Int
+  name: String
+  scope: DiscountScope
+  startsAt: DateTime
+  type: DiscountType
+  value: Int
+}
+
+union UpdateDiscountPayload = GqlNotFoundError | GqlValidationError | UpdateDiscountSuccess
+
+type UpdateDiscountSuccess {
+  discount: DiscountModel!
+}
+
+union UpdateFulfillmentStatusPayload = GqlNotFoundError | UpdateFulfillmentStatusSuccess
+
+type UpdateFulfillmentStatusSuccess {
+  fulfillment: FulfillmentModel!
+}
+
+input UpdatePreferencesInput {
+  currencyCode: String
+  locale: String
+  marketingOptIn: Boolean
+  preferencesJson: JSON
+}
+
+union UpdatePreferencesPayload = GqlValidationError | UpdatePreferencesSuccess
+
+type UpdatePreferencesSuccess {
+  preferences: CustomerPreferenceModel!
+}
+
+union UpdatePriceListPayload = GqlNotFoundError | GqlValidationError | UpdatePriceListSuccess
+
+type UpdatePriceListSuccess {
+  priceList: PriceListModel!
+}
+
+input UpdateProductInput {
+  attributes: [AttributeValueInput!]
+  categoryIds: [String!]
+  collectionIds: [String!]
+  description: String
+  metaDescription: String
+  metaTitle: String
+  metadata: JSON
+  name: String
+  ogImageUrl: String
+  shortDescription: String
+  slug: String
+}
+
+union UpdateProductPayload = GqlNotFoundError | GqlValidationError | UpdateProductSuccess
+
+type UpdateProductSuccess {
+  product: ProductModel!
+}
+
+input UpdateProfileInput {
+  firstName: String
+  lastName: String
+  phone: String
+}
+
+union UpdateProfilePayload = GqlNotFoundError | GqlValidationError | UpdateProfileSuccess
+
+type UpdateProfileSuccess {
+  profile: CustomerProfileModel!
+}
+
+input UpdateSalesChannelInput {
+  defaultCurrencyCode: String
+  defaultLocale: String
+  description: String
+  id: String!
+  isActive: Boolean
+  metadata: JSON
+  name: String
+  slug: String
+}
+
+union UpdateSalesChannelPayload = GqlNotFoundError | GqlValidationError | UpdateSalesChannelSuccess
+
+type UpdateSalesChannelSuccess {
+  salesChannel: SalesChannelModel!
+}
+
+input UpdateSettingInput {
+  group: String
+  isPublic: Boolean
+  key: String!
+  value: JSON!
+}
+
+input UpdateVariantInput {
+  attributes: [AttributeValueInput!]
+  dimensions: DimensionsInput
+  name: String
+  optionValueIds: [String!]
+  prices: [PriceInput!]
+  weight: Float
+}
+
+union UpdateVariantPayload = GqlNotFoundError | GqlValidationError | UpdateVariantSuccess
+
+type UpdateVariantSuccess {
+  variant: ProductVariantModel!
+}
+
+input UpdateWarehouseInput {
+  address1: String
+  address2: String
+  city: String
+  countryCode: String
+  isActive: Boolean
+  name: String
+  postalCode: String
+  priority: Int
+  state: String
+}
+
+union UpdateWarehousePayload = GqlNotFoundError | GqlValidationError | UpdateWarehouseSuccess
+
+type UpdateWarehouseSuccess {
+  warehouse: WarehouseModel!
+}
+
+input UpdateWebhookSubscriptionGqlInput {
+  description: String
+  eventTypes: [String!]
+  id: String!
+  isActive: Boolean
+  url: String
+}
+
+union UpdateWebhookSubscriptionPayload = GqlNotFoundError | GqlValidationError | WebhookSubscriptionSuccess
+
+interface UserError {
+  code: String!
+  message: String!
+}
+
+type VariantAttributeValueModel {
+  attributeDefinitionId: String!
+  id: ID!
+  value: JSON!
+}
+
+type VariantPriceModel {
+  amount: Int!
+  compareAtAmount: Int
+  currencyCode: String!
+  id: ID!
+  priceListId: String
+  variantId: String!
+}
+
+type WarehouseModel {
+  address1: String
+  address2: String
+  city: String
+  code: String!
+  countryCode: String
+  createdAt: DateTime!
+  id: ID!
+  isActive: Boolean!
+  name: String!
+  postalCode: String
+  priority: Int!
+  state: String
+  updatedAt: DateTime!
+}
+
+type WebhookDeliveryModel {
+  attempts: Int!
+  createdAt: DateTime!
+  eventOutboxId: String!
+  httpStatusCode: Int
+  id: ID!
+  lastError: String
+  nextRetryAt: DateTime
+  requestBody: JSON!
+  responseBody: String
+  status: WebhookDeliveryStatus!
+  webhookSubscriptionId: String!
+}
+
+enum WebhookDeliveryStatus {
+  DEAD
+  FAILED
+  PENDING
+  SENDING
+  SUCCEEDED
+}
+
+type WebhookSubscriptionModel {
+  createdAt: DateTime!
+  description: String
+  eventTypes: [String!]!
+  headers: JSON
+  id: ID!
+  isActive: Boolean!
+  updatedAt: DateTime!
+  url: String!
+}
+
+type WebhookSubscriptionSuccess {
+  secret: String
+  subscription: WebhookSubscriptionModel!
+}"
+`;
+
+exports[`GraphQL Schema Snapshot union and enum types match snapshot 1`] = `
+{
+  "enums": [
+    "AttributeType",
+    "CartStatus",
+    "CheckoutErrorReason",
+    "CheckoutStatus",
+    "CheckoutStep",
+    "ContentPageStatus",
+    "CouponErrorReason",
+    "DimensionUnit",
+    "DiscountScope",
+    "DiscountType",
+    "FulfillmentStatus",
+    "InventoryMovementType",
+    "MediaType",
+    "NotificationChannel",
+    "NotificationLogEvent",
+    "NotificationMessageStatus",
+    "OrderStatus",
+    "PaymentIntentStatus",
+    "ProductSortField",
+    "ProductStatus",
+    "RefundStatus",
+    "ReservationStatus",
+    "ReturnItemCondition",
+    "ReturnItemReason",
+    "ReturnRequestStatus",
+    "SortDirection",
+    "StepStatus",
+    "WebhookDeliveryStatus",
+  ],
+  "unions": [
+    "AddAddressPayload",
+    "AddToCartPayload",
+    "AdjustStockPayload",
+    "AdminLoginPayload",
+    "ApplyCouponPayload",
+    "ApproveReturnPayload",
+    "ArchiveProductPayload",
+    "AssignChannelPayload",
+    "CancelOrderPayload",
+    "CancelReturnPayload",
+    "CheckoutStepPayload",
+    "ClearCartPayload",
+    "CompleteInspectionPayload",
+    "ConfirmMediaUploadPayload",
+    "CreateApiKeyPayload",
+    "CreateAttributeDefinitionPayload",
+    "CreateAttributeOptionPayload",
+    "CreateCartPayload",
+    "CreateCategoryPayload",
+    "CreateCheckoutPayload",
+    "CreateCollectionPayload",
+    "CreateCouponPayload",
+    "CreateCurrencyPayload",
+    "CreateDiscountPayload",
+    "CreateFulfillmentPayload",
+    "CreatePriceListPayload",
+    "CreateProductPayload",
+    "CreateReturnRequestPayload",
+    "CreateSalesChannelPayload",
+    "CreateShipmentPayload",
+    "CreateShippingMethodPayload",
+    "CreateShippingRatePayload",
+    "CreateShippingZonePayload",
+    "CreateTaxCategoryPayload",
+    "CreateTaxRatePayload",
+    "CreateTaxZonePayload",
+    "CreateVariantPayload",
+    "CreateWarehousePayload",
+    "CreateWebhookSubscriptionPayload",
+    "DeactivateCouponPayload",
+    "DeleteAddressPayload",
+    "DeleteAttributeDefinitionPayload",
+    "DeleteAttributeOptionPayload",
+    "DeleteCategoryPayload",
+    "DeleteCollectionPayload",
+    "DeleteCurrencyPayload",
+    "DeleteDiscountPayload",
+    "DeleteMediaPayload",
+    "DeletePriceListPayload",
+    "DeleteProductPayload",
+    "DeleteSalesChannelPayload",
+    "DeleteVariantPayload",
+    "DeleteWebhookSubscriptionPayload",
+    "FinalizeCheckoutPayload",
+    "LoginPayload",
+    "PublishProductPayload",
+    "ReceiveReturnPayload",
+    "RecordReturnShipmentPayload",
+    "RefreshTokenPayload",
+    "RefundPaymentPayload",
+    "RegisterPayload",
+    "ReindexProductsPayload",
+    "RejectReturnPayload",
+    "ReleaseReservationPayload",
+    "RemoveCartItemPayload",
+    "RemoveCouponPayload",
+    "RemoveVariantPricePayload",
+    "RequestMediaUploadPayload",
+    "ReserveStockPayload",
+    "ResetPasswordPayload",
+    "RevokeApiKeyPayload",
+    "RotateWebhookSecretPayload",
+    "SearchProductsPayload",
+    "SetVariantPricePayload",
+    "UpdateAddressPayload",
+    "UpdateAttributeDefinitionPayload",
+    "UpdateAttributeOptionPayload",
+    "UpdateCartItemPayload",
+    "UpdateCategoryPayload",
+    "UpdateCollectionPayload",
+    "UpdateCurrencyPayload",
+    "UpdateDiscountPayload",
+    "UpdateFulfillmentStatusPayload",
+    "UpdatePreferencesPayload",
+    "UpdatePriceListPayload",
+    "UpdateProductPayload",
+    "UpdateProfilePayload",
+    "UpdateSalesChannelPayload",
+    "UpdateVariantPayload",
+    "UpdateWarehousePayload",
+    "UpdateWebhookSubscriptionPayload",
+  ],
+}
+`;

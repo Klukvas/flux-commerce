@@ -6,6 +6,7 @@ import { WarehouseModel } from '../models/warehouse.model.js';
 import { InventoryItemModel } from '../models/inventory-item.model.js';
 import { StockLevelModel } from '../models/stock-level.model.js';
 import { InventoryMovementModel } from '../models/inventory-movement.model.js';
+import { VariantSearchResultModel } from '../models/variant-search-result.model.js';
 import {
   CreateWarehousePayload,
   UpdateWarehousePayload,
@@ -33,6 +34,22 @@ export class InventoryResolver {
   @Query(() => [WarehouseModel])
   async warehouses(): Promise<WarehouseModel[]> {
     return this.warehousesService.findAll() as Promise<WarehouseModel[]>;
+  }
+
+  @Roles('admin', 'superadmin')
+  @Query(() => [VariantSearchResultModel])
+  async searchVariants(
+    @Args('query') query: string,
+    @Args('limit', { type: () => Int, nullable: true, defaultValue: 20 }) limit?: number,
+  ): Promise<VariantSearchResultModel[]> {
+    const results = await this.inventoryService.searchVariants(query, limit ?? 20);
+    return results.map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      name: v.name,
+      productName: v.product.name,
+      productId: v.productId,
+    }));
   }
 
   @Roles('admin', 'superadmin')

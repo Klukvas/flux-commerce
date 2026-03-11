@@ -37,8 +37,12 @@ export class ShippingRatesService {
     private readonly zonesService: ShippingZonesService,
   ) {}
 
-  async findAll(): Promise<ShippingRate[]> {
+  async findAll(channelId?: string): Promise<ShippingRate[]> {
+    const channelFilter = channelId
+      ? { shippingMethod: { salesChannels: { some: { salesChannelId: channelId } } } }
+      : {};
     return this.prisma.shippingRate.findMany({
+      where: channelFilter,
       include: { shippingMethod: true, shippingZone: true },
     });
   }
@@ -66,6 +70,7 @@ export class ShippingRatesService {
     stateCode: string | undefined,
     subtotal: number,
     currencyCode: string,
+    channelId?: string,
   ): Promise<ShippingMethodQuoteData[]> {
     const matchingZones = await this.zonesService.findMatchingZones(countryCode, stateCode);
 
@@ -73,11 +78,20 @@ export class ShippingRatesService {
 
     const zoneIds = matchingZones.map((z) => z.id);
 
+    const channelFilter = channelId
+      ? {
+          shippingMethod: {
+            isActive: true,
+            salesChannels: { some: { salesChannelId: channelId } },
+          },
+        }
+      : { shippingMethod: { isActive: true } };
+
     const rates = await this.prisma.shippingRate.findMany({
       where: {
         shippingZoneId: { in: zoneIds },
         currencyCode,
-        shippingMethod: { isActive: true },
+        ...channelFilter,
         OR: [{ minOrderAmount: null }, { minOrderAmount: { lte: subtotal } }],
       },
       include: { shippingMethod: true },

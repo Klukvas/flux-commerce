@@ -34,10 +34,12 @@
     "docker:down": "docker compose down",
     "docker:test:up": "docker compose -f docker-compose.test.yml up -d",
     "docker:test:down": "docker compose -f docker-compose.test.yml down",
-    "clean": "rimraf dist coverage"
+    "clean": "rimraf dist coverage",
+    "schema:export": "npx get-graphql-schema http://localhost:3000/graphql > admin/schema.graphql"
   },
   "dependencies": {
     "@apollo/server": "^5.4.0",
+    "@as-integrations/express5": "^1.1.2",
     "@aws-sdk/client-s3": "^3.1000.0",
     "@aws-sdk/s3-request-presigner": "^3.1000.0",
     "@nestjs/apollo": "^13.2.4",
@@ -70,6 +72,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "stripe": "^20.4.0",
+    "transliteration": "^2.6.1",
     "uuidv7": "^1.1.0",
     "zod": "^4.3.6"
   },

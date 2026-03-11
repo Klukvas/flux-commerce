@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../../../common/database/prisma.service';
 import { OrderStateError } from '../../../common/errors/order-state.error';
@@ -94,6 +95,7 @@ describe('OrdersService', () => {
 
   const checkoutData = {
     customerId: 'cust-1',
+    salesChannelId: 'channel-1',
     email: 'john@example.com',
     shippingAddress: {
       firstName: 'John',
@@ -158,6 +160,7 @@ describe('OrdersService', () => {
       $transaction: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn(mockTx)),
       order: {
         findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
       },
@@ -295,6 +298,71 @@ describe('OrdersService', () => {
       expect(mockTx.orderItem.create).toHaveBeenCalledTimes(2);
     });
 
+    it('should include salesChannelId in order creation', async () => {
+      (orderNumberService.generate as jest.Mock).mockResolvedValue('ORD-20260228-AB12');
+      mockTx.orderAddressSnapshot.create
+        .mockResolvedValueOnce(mockShippingAddress)
+        .mockResolvedValueOnce(mockBillingAddress);
+      mockTx.order.create.mockResolvedValue(mockOrder);
+      mockTx.orderItem.create.mockResolvedValue({});
+      mockTx.orderStatusHistory.create.mockResolvedValue({});
+      mockTx.order.findUniqueOrThrow.mockResolvedValue(mockOrderWithIncludes);
+
+      await service.createFromCheckout(checkoutData);
+
+      expect(mockTx.order.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          salesChannelId: 'channel-1',
+        }),
+      });
+    });
+
+    it('should include salesChannelId in event payload', async () => {
+      (orderNumberService.generate as jest.Mock).mockResolvedValue('ORD-20260228-AB12');
+      mockTx.orderAddressSnapshot.create
+        .mockResolvedValueOnce(mockShippingAddress)
+        .mockResolvedValueOnce(mockBillingAddress);
+      mockTx.order.create.mockResolvedValue(mockOrder);
+      mockTx.orderItem.create.mockResolvedValue({});
+      mockTx.orderStatusHistory.create.mockResolvedValue({});
+      mockTx.order.findUniqueOrThrow.mockResolvedValue(mockOrderWithIncludes);
+
+      await service.createFromCheckout(checkoutData);
+
+      expect(outboxService.create).toHaveBeenCalledWith(
+        mockTx,
+        expect.objectContaining({
+          eventType: 'order.placed',
+          payload: expect.objectContaining({
+            salesChannelId: 'channel-1',
+          }),
+        }),
+      );
+    });
+
+    it('should set salesChannelId to null in event payload when not provided', async () => {
+      const dataWithoutChannel = { ...checkoutData, salesChannelId: undefined };
+      (orderNumberService.generate as jest.Mock).mockResolvedValue('ORD-20260228-AB12');
+      mockTx.orderAddressSnapshot.create
+        .mockResolvedValueOnce(mockShippingAddress)
+        .mockResolvedValueOnce(mockBillingAddress);
+      mockTx.order.create.mockResolvedValue(mockOrder);
+      mockTx.orderItem.create.mockResolvedValue({});
+      mockTx.orderStatusHistory.create.mockResolvedValue({});
+      mockTx.order.findUniqueOrThrow.mockResolvedValue(mockOrderWithIncludes);
+
+      await service.createFromCheckout(dataWithoutChannel);
+
+      expect(outboxService.create).toHaveBeenCalledWith(
+        mockTx,
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            salesChannelId: null,
+          }),
+        }),
+      );
+    });
+
     it('should run within a transaction', async () => {
       (orderNumberService.generate as jest.Mock).mockResolvedValue('ORD-20260228-AB12');
       mockTx.orderAddressSnapshot.create
@@ -350,6 +418,29 @@ describe('OrdersService', () => {
       );
 
       expect(mockTx.order.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should throw ForbiddenException when cancelling order from different channel', async () => {
+      const orderInChannelA = { ...mockOrder, status: 'PLACED', salesChannelId: 'channel-a' };
+      (prisma.order.findUnique as jest.Mock).mockResolvedValue(orderInChannelA);
+
+      await expect(service.cancel('order-1', 'reason', 'admin-1', 'channel-b')).rejects.toThrow(
+        'Access denied: order belongs to a different channel',
+      );
+    });
+
+    it('should allow cancelling order from same channel', async () => {
+      const orderInChannelA = { ...mockOrder, status: 'PLACED', salesChannelId: 'channel-a' };
+      const cancelledOrder = { ...mockOrderWithIncludes, status: 'CANCELLED' };
+      (prisma.order.findUnique as jest.Mock).mockResolvedValue(orderInChannelA);
+
+      mockTx.order.findUnique.mockResolvedValue(orderInChannelA);
+      mockTx.order.updateMany.mockResolvedValue({ count: 1 });
+      mockTx.orderStatusHistory.create.mockResolvedValue({});
+      mockTx.order.findUniqueOrThrow.mockResolvedValue(cancelledOrder);
+
+      const result = await service.cancel('order-1', 'reason', 'admin-1', 'channel-a');
+      expect(result).toEqual(cancelledOrder);
     });
   });
 
@@ -559,15 +650,42 @@ describe('OrdersService', () => {
       expect(result.startCursor).toBeNull();
       expect(result.endCursor).toBeNull();
     });
+
+    it('should filter by channelId in findByCustomer when provided', async () => {
+      (prisma.order.count as jest.Mock).mockResolvedValue(0);
+      (prisma.order.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.findByCustomer('cust-1', 20, undefined, undefined, 'channel-1');
+
+      expect(prisma.order.count).toHaveBeenCalledWith({
+        where: { customerId: 'cust-1', salesChannelId: 'channel-1' },
+      });
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { customerId: 'cust-1', salesChannelId: 'channel-1' },
+        }),
+      );
+    });
+
+    it('should not filter by salesChannelId when channelId is omitted', async () => {
+      (prisma.order.count as jest.Mock).mockResolvedValue(0);
+      (prisma.order.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.findByCustomer('cust-1');
+
+      expect(prisma.order.count).toHaveBeenCalledWith({
+        where: { customerId: 'cust-1' },
+      });
+    });
   });
 
   describe('findById', () => {
     it('should return order when found', async () => {
-      (prisma.order.findUnique as jest.Mock).mockResolvedValue(mockOrderWithIncludes);
+      (prisma.order.findFirst as jest.Mock).mockResolvedValue(mockOrderWithIncludes);
 
       const result = await service.findById('order-1');
 
-      expect(prisma.order.findUnique).toHaveBeenCalledWith({
+      expect(prisma.order.findFirst).toHaveBeenCalledWith({
         where: { id: 'order-1' },
         include: {
           items: true,
@@ -580,11 +698,37 @@ describe('OrdersService', () => {
     });
 
     it('should return null when order is not found', async () => {
-      (prisma.order.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.order.findFirst as jest.Mock).mockResolvedValue(null);
 
       const result = await service.findById('missing-id');
 
       expect(result).toBeNull();
+    });
+
+    it('should filter by salesChannelId when channelId provided in findById', async () => {
+      (prisma.order.findFirst as jest.Mock).mockResolvedValue(mockOrderWithIncludes);
+
+      await service.findById('order-1', 'channel-1');
+
+      expect(prisma.order.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'order-1', salesChannelId: 'channel-1' },
+        }),
+      );
+    });
+
+    it('should not filter by salesChannelId when channelId not provided in findById', async () => {
+      (prisma.order.findFirst as jest.Mock).mockResolvedValue(mockOrderWithIncludes);
+
+      await service.findById('order-1');
+
+      expect(prisma.order.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'order-1' },
+        }),
+      );
+      const callArg = (prisma.order.findFirst as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('salesChannelId');
     });
   });
 
@@ -709,6 +853,31 @@ describe('OrdersService', () => {
 
       expect(result.hasNextPage).toBe(true);
       expect(result.orders).toHaveLength(5);
+    });
+
+    it('should filter by channelId when provided', async () => {
+      (prisma.order.count as jest.Mock).mockResolvedValue(0);
+      (prisma.order.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.adminList(20, undefined, undefined, undefined, undefined, 'channel-1');
+
+      expect(prisma.order.count).toHaveBeenCalledWith({
+        where: { salesChannelId: 'channel-1' },
+      });
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { salesChannelId: 'channel-1' },
+        }),
+      );
+    });
+
+    it('should not filter by salesChannelId when channelId is omitted in adminList', async () => {
+      (prisma.order.count as jest.Mock).mockResolvedValue(0);
+      (prisma.order.findMany as jest.Mock).mockResolvedValue([]);
+
+      await service.adminList();
+
+      expect(prisma.order.count).toHaveBeenCalledWith({ where: {} });
     });
   });
 });

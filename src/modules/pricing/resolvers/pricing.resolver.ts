@@ -1,6 +1,10 @@
 import { Resolver, Query, Mutation, Args } from '@nestjs/graphql';
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
+import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { CurrentChannel } from '../../../common/decorators/current-channel.decorator.js';
+import type { CachedChannelData } from '../../../common/graphql/gql-context.type.js';
+import { getEffectiveChannelId } from '../../../common/utils/channel-scope.js';
 import { CouponError } from '../../../common/errors/coupon.error.js';
 import { CurrencyModel } from '../models/currency.model.js';
 import { PriceListModel } from '../models/price-list.model.js';
@@ -11,6 +15,8 @@ import { TaxZoneModel } from '../models/tax-zone.model.js';
 import { TaxRateModel } from '../models/tax-rate.model.js';
 import {
   CreateCurrencyPayload,
+  UpdateCurrencyPayload,
+  DeleteCurrencyPayload,
   CreatePriceListPayload,
   UpdatePriceListPayload,
   DeletePriceListPayload,
@@ -26,6 +32,7 @@ import {
   CreateTaxRatePayload,
 } from '../models/pricing-payloads.model.js';
 import { CreateCurrencyInput, createCurrencySchema } from '../dto/create-currency.input.js';
+import { UpdateCurrencyInput, updateCurrencySchema } from '../dto/update-currency.input.js';
 import { CreatePriceListInput, createPriceListSchema } from '../dto/create-price-list.input.js';
 import { CreateDiscountInput, createDiscountSchema } from '../dto/create-discount.input.js';
 import { UpdateDiscountInput, updateDiscountSchema } from '../dto/update-discount.input.js';
@@ -95,12 +102,72 @@ export class PricingResolver {
     }
   }
 
+  @Roles('admin', 'superadmin')
+  @Mutation(() => UpdateCurrencyPayload)
+  async updateCurrency(
+    @Args('code') code: string,
+    @Args('input') input: UpdateCurrencyInput,
+  ): Promise<typeof UpdateCurrencyPayload> {
+    const validation = updateCurrencySchema.safeParse(input);
+    if (!validation.success) {
+      return {
+        message: 'Validation failed',
+        code: 'VALIDATION_ERROR',
+        fields: validation.error.issues.map((i) => ({
+          field: i.path.join('.'),
+          message: i.message,
+        })),
+      };
+    }
+
+    try {
+      const result = await this.currenciesService.update(code, validation.data);
+      if (!result) {
+        return {
+          message: 'Currency not found',
+          code: 'NOT_FOUND',
+          entity: 'Currency',
+          entityId: code,
+        };
+      }
+      return { currency: result as unknown as CurrencyModel };
+    } catch (error) {
+      if (error instanceof PricingError) {
+        return {
+          message: error.message,
+          code: 'VALIDATION_ERROR',
+          fields: [{ field: 'code', message: error.message }],
+        };
+      }
+      throw error;
+    }
+  }
+
+  @Roles('admin', 'superadmin')
+  @Mutation(() => DeleteCurrencyPayload)
+  async deleteCurrency(@Args('code') code: string): Promise<typeof DeleteCurrencyPayload> {
+    const result = await this.currenciesService.delete(code);
+    if (!result) {
+      return {
+        message: 'Currency not found',
+        code: 'NOT_FOUND',
+        entity: 'Currency',
+        entityId: code,
+      };
+    }
+    return { success: true };
+  }
+
   // ── PriceList Queries & Mutations ─────────────────────────
 
   @Roles('admin', 'superadmin')
   @Query(() => [PriceListModel])
-  async priceLists(): Promise<PriceListModel[]> {
-    return this.priceListsService.findAll() as Promise<PriceListModel[]>;
+  async priceLists(
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<PriceListModel[]> {
+    const channelId = getEffectiveChannelId(user, channel?.id);
+    return this.priceListsService.findAll(channelId) as Promise<PriceListModel[]>;
   }
 
   @Roles('admin', 'superadmin')
@@ -175,8 +242,11 @@ export class PricingResolver {
   @Query(() => [DiscountModel])
   async discounts(
     @Args('includeInactive', { nullable: true }) includeInactive?: boolean,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<DiscountModel[]> {
-    return this.discountsService.findAll(includeInactive) as Promise<DiscountModel[]>;
+    const channelId = getEffectiveChannelId(user, channel?.id);
+    return this.discountsService.findAll(includeInactive, channelId) as Promise<DiscountModel[]>;
   }
 
   @Roles('admin', 'superadmin')

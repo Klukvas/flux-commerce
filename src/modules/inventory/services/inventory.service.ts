@@ -295,6 +295,30 @@ export class InventoryService {
     };
   }
 
+  async searchVariants(query: string, limit: number = 20) {
+    const take = Math.min(Math.max(1, limit), 50);
+    const search = query.trim();
+    if (!search) return [];
+
+    return this.prisma.productVariant.findMany({
+      where: {
+        deletedAt: null,
+        product: { deletedAt: null },
+        OR: [
+          { id: { equals: search } },
+          { sku: { contains: search, mode: 'insensitive' } },
+          { name: { contains: search, mode: 'insensitive' } },
+          { product: { name: { contains: search, mode: 'insensitive' } } },
+        ],
+      },
+      include: {
+        product: { select: { name: true } },
+      },
+      take,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
   async getInventoryItem(variantId: string): Promise<InventoryItem | null> {
     return this.prisma.inventoryItem.findUnique({
       where: { variantId },

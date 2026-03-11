@@ -83,6 +83,7 @@ export class AdminAuthService {
       type: 'admin',
       roles,
       permissions,
+      salesChannelId: admin.salesChannelId ?? null,
     };
     const accessToken = this.tokenService.signAccessToken(payload);
 
@@ -141,6 +142,7 @@ export class AdminAuthService {
       type: 'admin',
       roles,
       permissions,
+      salesChannelId: admin.salesChannelId ?? null,
     };
     const accessToken = this.tokenService.signAccessToken(payload);
 

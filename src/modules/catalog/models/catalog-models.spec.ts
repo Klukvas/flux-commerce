@@ -10,7 +10,7 @@ import { OptionDefinitionModel } from './option-definition.model';
 import { OptionValueModel } from './option-value.model';
 import { PriceRangeModel } from './price-range.model';
 import { DimensionsModel } from './dimensions.model';
-import { VariantPriceModel } from './variant-price.model';
+import { VariantPriceModel } from '../../pricing/models/pricing-payloads.model';
 import { ProductConnection } from './product-connection.model';
 import { ProductEdge } from './product-edge.model';
 import {

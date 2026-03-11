@@ -3,8 +3,8 @@ import type { PaymentIntent, Refund } from '@prisma/client';
 import { PrismaService } from '../../../common/database/prisma.service.js';
 import { PaymentError } from '../../../common/errors/payment.error.js';
 import {
-  PAYMENT_PROVIDER_ADAPTER,
-  type PaymentProviderAdapter,
+  PAYMENT_PROVIDER_REGISTRY,
+  type PaymentProviderRegistry,
 } from '../adapters/payment-provider.interface.js';
 import { EventOutboxService } from '../../events/services/event-outbox.service.js';
 
@@ -14,8 +14,8 @@ export class PaymentsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(PAYMENT_PROVIDER_ADAPTER)
-    private readonly provider: PaymentProviderAdapter,
+    @Inject(PAYMENT_PROVIDER_REGISTRY)
+    private readonly registry: PaymentProviderRegistry,
     private readonly outbox: EventOutboxService,
   ) {}
 
@@ -23,8 +23,10 @@ export class PaymentsService {
     orderId: string,
     amount: number,
     currencyCode: string,
+    provider: string = 'stripe',
   ): Promise<PaymentIntent> {
-    const result = await this.provider.createPaymentIntent({
+    const adapter = this.registry.get(provider);
+    const result = await adapter.createPaymentIntent({
       amount,
       currencyCode,
       metadata: { orderId },
@@ -34,7 +36,7 @@ export class PaymentsService {
       const created = await tx.paymentIntent.create({
         data: {
           orderId,
-          provider: this.provider.providerName,
+          provider: adapter.providerName,
           externalId: result.externalId,
           status: 'REQUIRES_PAYMENT',
           amount,
@@ -71,7 +73,8 @@ export class PaymentsService {
       );
     }
 
-    const result = await this.provider.capturePaymentIntent(intent.externalId);
+    const adapter = this.registry.get(intent.provider);
+    const result = await adapter.capturePaymentIntent(intent.externalId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const updatedIntent = await tx.paymentIntent.update({
@@ -105,7 +108,8 @@ export class PaymentsService {
       throw new PaymentError(`Cannot void payment intent in terminal status ${intent.status}`);
     }
 
-    await this.provider.voidPaymentIntent(intent.externalId);
+    const adapter = this.registry.get(intent.provider);
+    await adapter.voidPaymentIntent(intent.externalId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const updatedIntent = await tx.paymentIntent.update({
@@ -132,10 +136,16 @@ export class PaymentsService {
   }
 
   async processRefund(orderId: string, amount: number, reason?: string): Promise<Refund> {
-    const intent = await this.prisma.paymentIntent.findFirst({
-      where: { orderId, status: 'SUCCEEDED' },
-      include: { transactions: { where: { type: 'CAPTURE', status: 'SUCCESS' } } },
-    });
+    const [intent, totalRefunded] = await Promise.all([
+      this.prisma.paymentIntent.findFirst({
+        where: { orderId, status: 'SUCCEEDED' },
+        include: { transactions: { where: { type: 'CAPTURE', status: 'SUCCESS' } } },
+      }),
+      this.prisma.refund.aggregate({
+        where: { orderId, status: 'PROCESSED' },
+        _sum: { amount: true },
+      }),
+    ]);
 
     if (!intent) {
       throw new PaymentError('No successful payment found for this order');
@@ -150,10 +160,6 @@ export class PaymentsService {
       throw new PaymentError('Cannot refund: no capture transaction found');
     }
 
-    const totalRefunded = await this.prisma.refund.aggregate({
-      where: { orderId, status: 'PROCESSED' },
-      _sum: { amount: true },
-    });
     const alreadyRefunded = totalRefunded._sum.amount ?? 0;
     if (alreadyRefunded + amount > intent.amount) {
       throw new PaymentError(
@@ -161,7 +167,8 @@ export class PaymentsService {
       );
     }
 
-    const result = await this.provider.createRefund(intent.externalId, amount);
+    const adapter = this.registry.get(intent.provider);
+    const result = await adapter.createRefund(intent.externalId, amount);
 
     const refund = await this.prisma.$transaction(async (tx) => {
       const created = await tx.refund.create({
@@ -194,12 +201,16 @@ export class PaymentsService {
     return refund;
   }
 
-  async handleWebhookEvent(eventType: string, data: Record<string, unknown>): Promise<void> {
+  async handleWebhookEvent(
+    provider: string,
+    eventType: string,
+    data: Record<string, unknown>,
+  ): Promise<void> {
     const externalId = data['id'] as string | undefined;
     if (!externalId) return;
 
-    const intent = await this.prisma.paymentIntent.findFirst({
-      where: { externalId },
+    const intent = await this.prisma.paymentIntent.findUnique({
+      where: { provider_externalId: { provider, externalId } },
     });
 
     if (!intent) {
@@ -207,7 +218,7 @@ export class PaymentsService {
       return;
     }
 
-    if (eventType === 'payment_intent.succeeded') {
+    if (eventType === 'payment.succeeded') {
       await this.prisma.$transaction(async (tx) => {
         await tx.paymentIntent.update({
           where: { id: intent.id },
@@ -227,7 +238,7 @@ export class PaymentsService {
         });
       });
       this.logger.log(`Payment intent ${intent.id} succeeded via webhook`);
-    } else if (eventType === 'payment_intent.payment_failed') {
+    } else if (eventType === 'payment.failed') {
       await this.prisma.$transaction(async (tx) => {
         await tx.paymentIntent.update({
           where: { id: intent.id },
@@ -247,6 +258,26 @@ export class PaymentsService {
         });
       });
       this.logger.log(`Payment intent ${intent.id} failed via webhook`);
+    } else if (eventType === 'payment.reversed') {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.paymentIntent.update({
+          where: { id: intent.id },
+          data: { status: 'CANCELLED' },
+        });
+
+        await this.outbox.create(tx, {
+          eventType: 'payment.reversed',
+          aggregateType: 'payment',
+          aggregateId: intent.id,
+          payload: {
+            paymentIntentId: intent.id,
+            orderId: intent.orderId,
+            amount: intent.amount,
+            currencyCode: intent.currencyCode,
+          },
+        });
+      });
+      this.logger.log(`Payment intent ${intent.id} reversed via webhook`);
     } else {
       this.logger.warn(`Unhandled webhook event type: ${eventType} for intent ${intent.id}`);
     }

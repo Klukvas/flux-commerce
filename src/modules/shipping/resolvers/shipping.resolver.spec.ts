@@ -3,6 +3,22 @@ import { ShippingZonesService } from '../services/shipping-zones.service';
 import { ShippingMethodsService } from '../services/shipping-methods.service';
 import { ShippingRatesService } from '../services/shipping-rates.service';
 import { FulfillmentsService, FulfillmentError } from '../services/fulfillments.service';
+import { CarrierError } from '../../../common/errors/carrier.error';
+import type {
+  CarrierProviderAdapter,
+  CarrierProviderRegistry,
+} from '../adapters/carrier-provider.interface';
+
+function createMockCarrierAdapter(): jest.Mocked<CarrierProviderAdapter> {
+  return {
+    carrierName: 'nova-poshta',
+    getRates: jest.fn(),
+    createShipment: jest.fn(),
+    trackShipment: jest.fn(),
+    searchCities: jest.fn(),
+    searchWarehouses: jest.fn(),
+  };
+}
 
 describe('ShippingResolver', () => {
   let resolver: ShippingResolver;
@@ -10,6 +26,8 @@ describe('ShippingResolver', () => {
   let methods: jest.Mocked<ShippingMethodsService>;
   let rates: jest.Mocked<ShippingRatesService>;
   let fulfillments: jest.Mocked<FulfillmentsService>;
+  let carrierRegistry: jest.Mocked<CarrierProviderRegistry>;
+  let mockAdapter: jest.Mocked<CarrierProviderAdapter>;
 
   const mockZone = {
     id: 'sz-1',
@@ -75,7 +93,13 @@ describe('ShippingResolver', () => {
       findByOrderId: jest.fn(),
     } as unknown as jest.Mocked<FulfillmentsService>;
 
-    resolver = new ShippingResolver(zones, methods, rates, fulfillments);
+    mockAdapter = createMockCarrierAdapter();
+    carrierRegistry = {
+      get: jest.fn().mockReturnValue(mockAdapter),
+      has: jest.fn().mockReturnValue(true),
+    } as jest.Mocked<CarrierProviderRegistry>;
+
+    resolver = new ShippingResolver(zones, methods, rates, fulfillments, carrierRegistry);
   });
 
   // ── availableShippingMethods query ────────────────────────
@@ -84,14 +108,9 @@ describe('ShippingResolver', () => {
     it('returns available shipping methods for valid input', async () => {
       rates.getAvailableRates.mockResolvedValue([mockQuote as never]);
 
-      const result = await resolver.availableShippingMethods(
-        'US',
-        5000,
-        'USD',
-        undefined,
-      );
+      const result = await resolver.availableShippingMethods('US', 5000, 'USD', undefined);
 
-      expect(rates.getAvailableRates).toHaveBeenCalledWith('US', undefined, 5000, 'USD');
+      expect(rates.getAvailableRates).toHaveBeenCalledWith('US', undefined, 5000, 'USD', undefined);
       expect(result).toEqual([mockQuote]);
     });
 
@@ -100,40 +119,25 @@ describe('ShippingResolver', () => {
 
       await resolver.availableShippingMethods('US', 5000, 'USD', 'CA');
 
-      expect(rates.getAvailableRates).toHaveBeenCalledWith('US', 'CA', 5000, 'USD');
+      expect(rates.getAvailableRates).toHaveBeenCalledWith('US', 'CA', 5000, 'USD', undefined);
     });
 
     it('returns empty array for invalid country code length', async () => {
-      const result = await resolver.availableShippingMethods(
-        'USA',
-        5000,
-        'USD',
-        undefined,
-      );
+      const result = await resolver.availableShippingMethods('USA', 5000, 'USD', undefined);
 
       expect(result).toEqual([]);
       expect(rates.getAvailableRates).not.toHaveBeenCalled();
     });
 
     it('returns empty array for invalid currency code length', async () => {
-      const result = await resolver.availableShippingMethods(
-        'US',
-        5000,
-        'US',
-        undefined,
-      );
+      const result = await resolver.availableShippingMethods('US', 5000, 'US', undefined);
 
       expect(result).toEqual([]);
       expect(rates.getAvailableRates).not.toHaveBeenCalled();
     });
 
     it('returns empty array for negative subtotal', async () => {
-      const result = await resolver.availableShippingMethods(
-        'US',
-        -100,
-        'USD',
-        undefined,
-      );
+      const result = await resolver.availableShippingMethods('US', -100, 'USD', undefined);
 
       expect(result).toEqual([]);
       expect(rates.getAvailableRates).not.toHaveBeenCalled();
@@ -179,6 +183,246 @@ describe('ShippingResolver', () => {
     });
   });
 
+  // ── searchCarrierCities query ──────────────────────────────
+
+  describe('searchCarrierCities', () => {
+    it('returns cities from carrier adapter', async () => {
+      const cities = [
+        { ref: 'ref-1', name: 'Kyiv', area: 'Kyivska' },
+        { ref: 'ref-2', name: 'Odesa', area: 'Odeska' },
+      ];
+      mockAdapter.searchCities.mockResolvedValue(cities);
+
+      const result = await resolver.searchCarrierCities({
+        carrier: 'nova-poshta',
+        query: 'Ky',
+      } as never);
+
+      expect(carrierRegistry.get).toHaveBeenCalledWith('nova-poshta');
+      expect(mockAdapter.searchCities).toHaveBeenCalledWith('Ky');
+      expect(result).toEqual(cities);
+    });
+
+    it('returns empty array for invalid input', async () => {
+      const result = await resolver.searchCarrierCities({
+        carrier: '',
+        query: 'Ky',
+      } as never);
+
+      expect(result).toEqual([]);
+      expect(carrierRegistry.get).not.toHaveBeenCalled();
+    });
+
+    it('returns empty array for unknown carrier', async () => {
+      carrierRegistry.has.mockReturnValue(false);
+
+      const result = await resolver.searchCarrierCities({
+        carrier: 'unknown-carrier',
+        query: 'Ky',
+      } as never);
+
+      expect(result).toEqual([]);
+      expect(carrierRegistry.get).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── searchCarrierWarehouses query ──────────────────────────
+
+  describe('searchCarrierWarehouses', () => {
+    it('returns warehouses from carrier adapter', async () => {
+      const warehouses = [
+        { ref: 'wh-1', description: 'Warehouse #1', number: 1, cityRef: 'city-1' },
+      ];
+      mockAdapter.searchWarehouses.mockResolvedValue(warehouses);
+
+      const result = await resolver.searchCarrierWarehouses({
+        carrier: 'nova-poshta',
+        cityRef: 'city-1',
+      } as never);
+
+      expect(mockAdapter.searchWarehouses).toHaveBeenCalledWith('city-1', undefined);
+      expect(result).toEqual(warehouses);
+    });
+
+    it('passes query when provided', async () => {
+      mockAdapter.searchWarehouses.mockResolvedValue([]);
+
+      await resolver.searchCarrierWarehouses({
+        carrier: 'nova-poshta',
+        cityRef: 'city-1',
+        query: 'central',
+      } as never);
+
+      expect(mockAdapter.searchWarehouses).toHaveBeenCalledWith('city-1', 'central');
+    });
+
+    it('returns empty array for invalid input', async () => {
+      const result = await resolver.searchCarrierWarehouses({
+        carrier: 'nova-poshta',
+        cityRef: '',
+      } as never);
+
+      expect(result).toEqual([]);
+      expect(carrierRegistry.get).not.toHaveBeenCalled();
+    });
+
+    it('returns empty array for unknown carrier', async () => {
+      carrierRegistry.has.mockReturnValue(false);
+
+      const result = await resolver.searchCarrierWarehouses({
+        carrier: 'unknown-carrier',
+        cityRef: 'city-1',
+      } as never);
+
+      expect(result).toEqual([]);
+      expect(carrierRegistry.get).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── getCarrierRates query ──────────────────────────────────
+
+  describe('getCarrierRates', () => {
+    it('returns rates from carrier adapter', async () => {
+      const carrierRates = [
+        {
+          cost: 5550,
+          estimatedDays: 2,
+          serviceType: 'WarehouseWarehouse',
+          description: 'Standard',
+        },
+      ];
+      mockAdapter.getRates.mockResolvedValue(carrierRates);
+
+      const result = await resolver.getCarrierRates({
+        carrier: 'nova-poshta',
+        citySenderRef: 'city-sender',
+        cityRecipientRef: 'city-recipient',
+        weight: 2.5,
+        cost: 100000,
+      } as never);
+
+      expect(mockAdapter.getRates).toHaveBeenCalledWith({
+        citySenderRef: 'city-sender',
+        cityRecipientRef: 'city-recipient',
+        weight: 2.5,
+        cost: 100000,
+        seatsAmount: undefined,
+      });
+      expect(result).toEqual(carrierRates);
+    });
+
+    it('returns empty array for invalid input', async () => {
+      const result = await resolver.getCarrierRates({
+        carrier: 'nova-poshta',
+        citySenderRef: '',
+        cityRecipientRef: 'city-2',
+        weight: 1,
+        cost: 5000,
+      } as never);
+
+      expect(result).toEqual([]);
+    });
+  });
+
+  // ── trackShipment query ────────────────────────────────────
+
+  describe('trackShipment', () => {
+    it('returns tracking result from carrier adapter', async () => {
+      const trackingResult = {
+        status: 'Delivered',
+        statusCode: 9,
+        deliveryDate: '2025-01-15',
+        receivedBy: 'John Doe',
+      };
+      mockAdapter.trackShipment.mockResolvedValue(trackingResult);
+
+      const result = await resolver.trackShipment('nova-poshta', '20450000012345');
+
+      expect(carrierRegistry.get).toHaveBeenCalledWith('nova-poshta');
+      expect(mockAdapter.trackShipment).toHaveBeenCalledWith('20450000012345');
+      expect(result).toEqual(trackingResult);
+    });
+
+    it('throws CarrierError for invalid parameters', async () => {
+      await expect(resolver.trackShipment('', '20450000012345')).rejects.toThrow(CarrierError);
+    });
+  });
+
+  // ── createShipment mutation ────────────────────────────────
+
+  describe('createShipment', () => {
+    const validInput = {
+      carrier: 'nova-poshta',
+      recipientName: 'John Doe',
+      recipientPhone: '+380501234567',
+      cityRecipientRef: 'city-1',
+      warehouseRecipientRef: 'wh-1',
+      weight: 1.5,
+      cost: 50000,
+      description: 'Test parcel',
+      payerType: 'Sender',
+    };
+
+    it('returns shipment result on success', async () => {
+      mockAdapter.createShipment.mockResolvedValue({
+        trackingNumber: '20450000012345',
+        estimatedDeliveryDate: '2025-01-15',
+        cost: 5550,
+      });
+
+      const result = await resolver.createShipment(validInput as never);
+
+      expect(result).toEqual(expect.objectContaining({ trackingNumber: '20450000012345' }));
+    });
+
+    it('returns validation error for invalid payerType', async () => {
+      const result = await resolver.createShipment({
+        ...validInput,
+        payerType: 'InvalidType',
+      } as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          code: 'VALIDATION_ERROR',
+        }),
+      );
+    });
+
+    it('returns validation error for empty recipientName', async () => {
+      const result = await resolver.createShipment({
+        ...validInput,
+        recipientName: '',
+      } as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          code: 'VALIDATION_ERROR',
+        }),
+      );
+    });
+
+    it('returns NOT_FOUND on CarrierError from adapter', async () => {
+      mockAdapter.createShipment.mockRejectedValue(new CarrierError('API key not configured'));
+
+      const result = await resolver.createShipment(validInput as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          message: 'API key not configured',
+          code: 'NOT_FOUND',
+          entity: 'Carrier',
+          entityId: 'nova-poshta',
+        }),
+      );
+    });
+
+    it('rethrows non-CarrierError', async () => {
+      mockAdapter.createShipment.mockRejectedValue(new Error('Network error'));
+
+      await expect(resolver.createShipment(validInput as never)).rejects.toThrow('Network error');
+    });
+  });
+
   // ── createShippingZone mutation ───────────────────────────
 
   describe('createShippingZone', () => {
@@ -190,9 +434,7 @@ describe('ShippingResolver', () => {
         countryCodes: ['US'],
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ shippingZone: mockZone }),
-      );
+      expect(result).toEqual(expect.objectContaining({ shippingZone: mockZone }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -205,9 +447,7 @@ describe('ShippingResolver', () => {
         expect.objectContaining({
           message: 'Validation failed',
           code: 'VALIDATION_ERROR',
-          fields: expect.arrayContaining([
-            expect.objectContaining({ field: 'name' }),
-          ]),
+          fields: expect.arrayContaining([expect.objectContaining({ field: 'name' })]),
         }),
       );
       expect(zones.create).not.toHaveBeenCalled();
@@ -250,9 +490,7 @@ describe('ShippingResolver', () => {
         name: 'Standard Shipping',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ shippingMethod: mockMethod }),
-      );
+      expect(result).toEqual(expect.objectContaining({ shippingMethod: mockMethod }));
     });
 
     it('returns validation error for empty name', async () => {
@@ -291,9 +529,7 @@ describe('ShippingResolver', () => {
         maxDeliveryDays: 3,
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ shippingMethod: mockMethod }),
-      );
+      expect(result).toEqual(expect.objectContaining({ shippingMethod: mockMethod }));
     });
   });
 
@@ -310,9 +546,7 @@ describe('ShippingResolver', () => {
         currencyCode: 'USD',
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ shippingRate: mockRate }),
-      );
+      expect(result).toEqual(expect.objectContaining({ shippingRate: mockRate }));
     });
 
     it('returns validation error for non-UUID shippingMethodId', async () => {
@@ -395,9 +629,7 @@ describe('ShippingResolver', () => {
         ],
       } as never);
 
-      expect(result).toEqual(
-        expect.objectContaining({ fulfillment: mockFulfillment }),
-      );
+      expect(result).toEqual(expect.objectContaining({ fulfillment: mockFulfillment }));
     });
 
     it('returns validation error for non-UUID orderId', async () => {
@@ -499,24 +731,16 @@ describe('ShippingResolver', () => {
       const shipped = { ...mockFulfillment, status: 'SHIPPED' };
       fulfillments.updateStatus.mockResolvedValue(shipped as never);
 
-      const result = await resolver.updateFulfillmentStatus(
-        'ful-1',
-        'SHIPPED' as never,
-      );
+      const result = await resolver.updateFulfillmentStatus('ful-1', 'SHIPPED' as never);
 
       expect(fulfillments.updateStatus).toHaveBeenCalledWith('ful-1', 'SHIPPED');
-      expect(result).toEqual(
-        expect.objectContaining({ fulfillment: shipped }),
-      );
+      expect(result).toEqual(expect.objectContaining({ fulfillment: shipped }));
     });
 
     it('returns NOT_FOUND when fulfillment does not exist', async () => {
       fulfillments.updateStatus.mockResolvedValue(null);
 
-      const result = await resolver.updateFulfillmentStatus(
-        'missing',
-        'SHIPPED' as never,
-      );
+      const result = await resolver.updateFulfillmentStatus('missing', 'SHIPPED' as never);
 
       expect(result).toEqual(
         expect.objectContaining({
@@ -533,10 +757,7 @@ describe('ShippingResolver', () => {
         new FulfillmentError('Cannot transition fulfillment from DELIVERED to PROCESSING'),
       );
 
-      const result = await resolver.updateFulfillmentStatus(
-        'ful-1',
-        'PROCESSING' as never,
-      );
+      const result = await resolver.updateFulfillmentStatus('ful-1', 'PROCESSING' as never);
 
       expect(result).toEqual(
         expect.objectContaining({
@@ -551,9 +772,9 @@ describe('ShippingResolver', () => {
     it('rethrows non-FulfillmentError', async () => {
       fulfillments.updateStatus.mockRejectedValue(new Error('Timeout'));
 
-      await expect(
-        resolver.updateFulfillmentStatus('ful-1', 'SHIPPED' as never),
-      ).rejects.toThrow('Timeout');
+      await expect(resolver.updateFulfillmentStatus('ful-1', 'SHIPPED' as never)).rejects.toThrow(
+        'Timeout',
+      );
     });
   });
 });

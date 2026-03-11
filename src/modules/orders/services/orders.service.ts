@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, ForbiddenException, Logger } from '@nestjs/common';
 import type { Order, OrderStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/database/prisma.service.js';
 import { OrderStateError } from '../../../common/errors/order-state.error.js';
@@ -28,6 +28,7 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 
 export interface CreateOrderFromCheckoutData {
   readonly customerId?: string;
+  readonly salesChannelId?: string;
   readonly email: string;
   readonly shippingAddress: AddressData;
   readonly billingAddress: AddressData;
@@ -101,6 +102,7 @@ export class OrdersService {
         data: {
           number,
           customerId: data.customerId,
+          salesChannelId: data.salesChannelId,
           email: data.email,
           status: 'PLACED',
           shippingAddressId: shippingAddress.id,
@@ -151,6 +153,7 @@ export class OrdersService {
           email: data.email,
           grandTotal: data.grandTotal,
           currencyCode: data.currencyCode,
+          salesChannelId: data.salesChannelId ?? null,
         },
       });
 
@@ -163,7 +166,18 @@ export class OrdersService {
     });
   }
 
-  async cancel(orderId: string, reason?: string, changedBy?: string): Promise<Order> {
+  async cancel(
+    orderId: string,
+    reason?: string,
+    changedBy?: string,
+    channelId?: string,
+  ): Promise<Order> {
+    if (channelId) {
+      const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+      if (order && order.salesChannelId !== channelId) {
+        throw new ForbiddenException('Access denied: order belongs to a different channel');
+      }
+    }
     return this.transitionStatus(orderId, 'CANCELLED', reason, changedBy);
   }
 
@@ -222,9 +236,11 @@ export class OrdersService {
     first: number = 20,
     after?: string,
     status?: OrderStatus,
+    channelId?: string,
   ): Promise<PaginatedOrders> {
     const where: Prisma.OrderWhereInput = { customerId };
     if (status) where.status = status;
+    if (channelId) where.salesChannelId = channelId;
 
     const totalCount = await this.prisma.order.count({ where });
 
@@ -254,9 +270,12 @@ export class OrdersService {
     };
   }
 
-  async findById(orderId: string): Promise<Order | null> {
-    return this.prisma.order.findUnique({
-      where: { id: orderId },
+  async findById(orderId: string, channelId?: string): Promise<Order | null> {
+    return this.prisma.order.findFirst({
+      where: {
+        id: orderId,
+        ...(channelId ? { salesChannelId: channelId } : {}),
+      },
       include: ORDER_INCLUDE,
     });
   }
@@ -267,13 +286,23 @@ export class OrdersService {
     status?: OrderStatus,
     dateFrom?: Date,
     dateTo?: Date,
+    channelId?: string,
+    search?: string,
   ): Promise<PaginatedOrders> {
     const where: Prisma.OrderWhereInput = {};
     if (status) where.status = status;
+    if (channelId) where.salesChannelId = channelId;
     if (dateFrom || dateTo) {
       where.placedAt = {};
       if (dateFrom) where.placedAt.gte = dateFrom;
       if (dateTo) where.placedAt.lte = dateTo;
+    }
+    if (search) {
+      const term = search.trim();
+      where.OR = [
+        { number: { contains: term, mode: 'insensitive' } },
+        { email: { contains: term, mode: 'insensitive' } },
+      ];
     }
 
     const totalCount = await this.prisma.order.count({ where });

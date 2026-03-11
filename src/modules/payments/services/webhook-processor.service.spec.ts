@@ -1,22 +1,28 @@
 import { WebhookProcessorService } from './webhook-processor.service';
 import { PrismaService } from '../../../common/database/prisma.service';
+import { RedisService } from '../../../common/redis/redis.service';
 import { PaymentsService } from './payments.service';
 import { PaymentError } from '../../../common/errors/payment.error';
 import { Prisma } from '@prisma/client';
-import type { PaymentProviderAdapter } from '../adapters/payment-provider.interface';
+import type {
+  PaymentProviderAdapter,
+  PaymentProviderRegistry,
+} from '../adapters/payment-provider.interface';
 
 describe('WebhookProcessorService', () => {
   let service: WebhookProcessorService;
   let prisma: jest.Mocked<PrismaService>;
+  let redis: jest.Mocked<RedisService>;
   let payments: jest.Mocked<PaymentsService>;
   let provider: jest.Mocked<PaymentProviderAdapter>;
+  let registry: jest.Mocked<PaymentProviderRegistry>;
 
   const rawBody = Buffer.from('{"id":"evt-1"}');
   const signature = 'sig-abc';
 
   const mockWebhookEvent = {
     eventId: 'evt-1',
-    eventType: 'payment_intent.succeeded',
+    eventType: 'payment.succeeded',
     data: { id: 'ext-1', amount: 5000 },
   };
 
@@ -24,7 +30,7 @@ describe('WebhookProcessorService', () => {
     id: 'log-1',
     provider: 'stripe',
     providerEventId: 'evt-1',
-    eventType: 'payment_intent.succeeded',
+    eventType: 'payment.succeeded',
     payload: mockWebhookEvent.data,
     status: 'RECEIVED',
     errorMessage: null,
@@ -42,6 +48,11 @@ describe('WebhookProcessorService', () => {
       },
     } as unknown as jest.Mocked<PrismaService>;
 
+    redis = {
+      set: jest.fn().mockResolvedValue('OK'),
+      del: jest.fn().mockResolvedValue(1),
+    } as unknown as jest.Mocked<RedisService>;
+
     payments = {
       handleWebhookEvent: jest.fn(),
     } as unknown as jest.Mocked<PaymentsService>;
@@ -51,7 +62,12 @@ describe('WebhookProcessorService', () => {
       verifyWebhookSignature: jest.fn(),
     } as unknown as jest.Mocked<PaymentProviderAdapter>;
 
-    service = new WebhookProcessorService(prisma, payments, provider);
+    registry = {
+      get: jest.fn().mockReturnValue(provider),
+      has: jest.fn().mockReturnValue(true),
+    } as jest.Mocked<PaymentProviderRegistry>;
+
+    service = new WebhookProcessorService(prisma, redis, payments, registry);
   });
 
   describe('process', () => {
@@ -66,24 +82,58 @@ describe('WebhookProcessorService', () => {
 
       await service.process('stripe', rawBody, signature);
 
+      expect(registry.get).toHaveBeenCalledWith('stripe');
       expect(provider.verifyWebhookSignature).toHaveBeenCalledWith(rawBody, signature);
+      expect(redis.set).toHaveBeenCalledWith(
+        'webhook:stripe:evt-1',
+        '1',
+        'EX',
+        86400,
+        'NX',
+      );
       expect(prisma.paymentWebhookLog.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           provider: 'stripe',
           providerEventId: 'evt-1',
-          eventType: 'payment_intent.succeeded',
+          eventType: 'payment.succeeded',
           payload: mockWebhookEvent.data as Prisma.InputJsonValue,
           status: 'RECEIVED',
         }),
       });
       expect(payments.handleWebhookEvent).toHaveBeenCalledWith(
-        'payment_intent.succeeded',
+        'stripe',
+        'payment.succeeded',
         mockWebhookEvent.data,
       );
       expect(prisma.paymentWebhookLog.update).toHaveBeenCalledWith({
         where: { id: 'log-1' },
         data: expect.objectContaining({ status: 'PROCESSED', processedAt: expect.any(Date) }),
       });
+    });
+
+    it('should skip processing when Redis dedup cache hits', async () => {
+      (provider.verifyWebhookSignature as jest.Mock).mockResolvedValue(mockWebhookEvent);
+      (redis.set as jest.Mock).mockResolvedValue(null);
+
+      await service.process('stripe', rawBody, signature);
+
+      expect(prisma.paymentWebhookLog.create).not.toHaveBeenCalled();
+      expect(payments.handleWebhookEvent).not.toHaveBeenCalled();
+    });
+
+    it('should fall through to DB dedup when Redis fails', async () => {
+      (provider.verifyWebhookSignature as jest.Mock).mockResolvedValue(mockWebhookEvent);
+      (redis.set as jest.Mock).mockRejectedValue(new Error('Redis down'));
+      const p2002Error = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: '5.0.0',
+      });
+      (prisma.paymentWebhookLog.create as jest.Mock).mockRejectedValue(p2002Error);
+
+      await service.process('stripe', rawBody, signature);
+
+      expect(prisma.paymentWebhookLog.create).toHaveBeenCalled();
+      expect(payments.handleWebhookEvent).not.toHaveBeenCalled();
     });
 
     it('should skip processing when a duplicate webhook event log already exists', async () => {
@@ -114,7 +164,7 @@ describe('WebhookProcessorService', () => {
       expect(prisma.paymentWebhookLog.update).not.toHaveBeenCalled();
     });
 
-    it('should update log to FAILED and throw PaymentError when handleWebhookEvent throws', async () => {
+    it('should update log to FAILED, remove Redis key, and throw PaymentError when handleWebhookEvent throws', async () => {
       (provider.verifyWebhookSignature as jest.Mock).mockResolvedValue(mockWebhookEvent);
       (prisma.paymentWebhookLog.create as jest.Mock).mockResolvedValue(mockLog);
       (payments.handleWebhookEvent as jest.Mock).mockRejectedValue(new Error('downstream failure'));
@@ -126,6 +176,7 @@ describe('WebhookProcessorService', () => {
 
       await expect(service.process('stripe', rawBody, signature)).rejects.toThrow(PaymentError);
 
+      expect(redis.del).toHaveBeenCalledWith('webhook:stripe:evt-1');
       expect(prisma.paymentWebhookLog.update).toHaveBeenCalledWith({
         where: { id: 'log-1' },
         data: expect.objectContaining({

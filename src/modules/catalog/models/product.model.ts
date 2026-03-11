@@ -78,4 +78,7 @@ export class ProductAttributeValueModel {
 
   @Field(() => GraphQLJSON)
   value!: unknown;
+
+  @Field(() => Boolean)
+  isRequired!: boolean;
 }

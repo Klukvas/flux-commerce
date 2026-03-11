@@ -77,6 +77,7 @@ describe('AuthGuard', () => {
       type: 'customer',
       roles: ['customer'],
       permissions: ['read'],
+      salesChannelId: null,
     });
   });
 
@@ -97,6 +98,7 @@ describe('AuthGuard', () => {
       type: 'customer',
       roles: [],
       permissions: [],
+      salesChannelId: null,
     });
   });
 

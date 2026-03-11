@@ -4,6 +4,7 @@ import { MediaAssetModel } from '../models/media-asset.model.js';
 import {
   RequestMediaUploadPayload,
   ConfirmMediaUploadPayload,
+  UpdateMediaPayload,
   DeleteMediaPayload,
 } from '../models/catalog-payloads.model.js';
 import { RequestMediaUploadInput, requestMediaUploadSchema } from '../dto/upload-media.input.js';
@@ -41,6 +42,24 @@ export class MediaResolver {
   @Mutation(() => ConfirmMediaUploadPayload)
   async confirmMediaUpload(@Args('id') id: string): Promise<typeof ConfirmMediaUploadPayload> {
     const result = await this.mediaService.confirmUpload(id);
+    if (!result) {
+      return {
+        message: 'Media asset not found',
+        code: 'NOT_FOUND',
+        entity: 'MediaAsset',
+        entityId: id,
+      };
+    }
+    return { mediaAsset: result as unknown as MediaAssetModel };
+  }
+
+  @Roles('admin', 'superadmin')
+  @Mutation(() => UpdateMediaPayload)
+  async updateMediaAsset(
+    @Args('id') id: string,
+    @Args('altText') altText: string,
+  ): Promise<typeof UpdateMediaPayload> {
+    const result = await this.mediaService.updateAltText(id, altText);
     if (!result) {
       return {
         message: 'Media asset not found',

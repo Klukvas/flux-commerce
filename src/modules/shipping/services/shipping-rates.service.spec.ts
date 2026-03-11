@@ -206,5 +206,42 @@ describe('ShippingRatesService', () => {
 
       expect(result).toHaveLength(0);
     });
+
+    it('should filter by channel when channelId provided', async () => {
+      (zonesService.findMatchingZones as jest.Mock).mockResolvedValue([mockZone]);
+      (prisma.shippingRate.findMany as jest.Mock).mockResolvedValue([mockRate]);
+
+      await service.getAvailableRates('US', undefined, 5000, 'USD', 'channel-1');
+
+      expect(prisma.shippingRate.findMany).toHaveBeenCalledWith({
+        where: {
+          shippingZoneId: { in: ['zone-1'] },
+          currencyCode: 'USD',
+          shippingMethod: {
+            isActive: true,
+            salesChannels: { some: { salesChannelId: 'channel-1' } },
+          },
+          OR: [{ minOrderAmount: null }, { minOrderAmount: { lte: 5000 } }],
+        },
+        include: { shippingMethod: true },
+      });
+    });
+
+    it('should not include channel filter when channelId not provided', async () => {
+      (zonesService.findMatchingZones as jest.Mock).mockResolvedValue([mockZone]);
+      (prisma.shippingRate.findMany as jest.Mock).mockResolvedValue([mockRate]);
+
+      await service.getAvailableRates('US', undefined, 5000, 'USD');
+
+      expect(prisma.shippingRate.findMany).toHaveBeenCalledWith({
+        where: {
+          shippingZoneId: { in: ['zone-1'] },
+          currencyCode: 'USD',
+          shippingMethod: { isActive: true },
+          OR: [{ minOrderAmount: null }, { minOrderAmount: { lte: 5000 } }],
+        },
+        include: { shippingMethod: true },
+      });
+    });
   });
 });

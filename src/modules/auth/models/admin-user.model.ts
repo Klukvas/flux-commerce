@@ -15,6 +15,9 @@ export class AdminUserModel {
   @Field(() => String)
   lastName!: string;
 
+  @Field(() => String, { nullable: true })
+  salesChannelId?: string | null;
+
   @Field(() => [RoleModel])
   roles!: RoleModel[];
 

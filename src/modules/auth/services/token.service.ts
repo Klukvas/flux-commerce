@@ -33,6 +33,9 @@ export class TokenService {
       roles: payload.roles,
       permissions: payload.permissions,
     };
+    if (payload.salesChannelId !== undefined) {
+      jwtPayload['salesChannelId'] = payload.salesChannelId;
+    }
     const options: JwtSignOptions | undefined =
       payload.type === 'admin'
         ? ({ expiresIn: this.adminAccessExpiresIn } as JwtSignOptions)
@@ -46,12 +49,14 @@ export class TokenService {
       type: 'customer' | 'admin';
       roles?: string[];
       permissions?: string[];
+      salesChannelId?: string | null;
     }>(token);
     return {
       sub: decoded.sub,
       type: decoded.type,
       roles: decoded.roles,
       permissions: decoded.permissions,
+      salesChannelId: decoded.salesChannelId,
     };
   }
 

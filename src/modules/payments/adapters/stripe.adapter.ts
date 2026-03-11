@@ -12,6 +12,11 @@ import type {
   WebhookVerificationResult,
 } from './payment-provider.interface.js';
 
+const STRIPE_EVENT_MAP: ReadonlyMap<string, string> = new Map([
+  ['payment_intent.succeeded', 'payment.succeeded'],
+  ['payment_intent.payment_failed', 'payment.failed'],
+]);
+
 @Injectable()
 export class StripeAdapter implements PaymentProviderAdapter {
   readonly providerName = 'stripe';
@@ -115,7 +120,10 @@ export class StripeAdapter implements PaymentProviderAdapter {
     }
   }
 
-  verifyWebhookSignature(rawBody: Buffer, signature: string): Promise<WebhookVerificationResult> {
+  async verifyWebhookSignature(
+    rawBody: Buffer,
+    signature: string,
+  ): Promise<WebhookVerificationResult> {
     const stripe = this.getStripe();
 
     if (!this.webhookSecret) {
@@ -124,12 +132,13 @@ export class StripeAdapter implements PaymentProviderAdapter {
 
     try {
       const event = stripe.webhooks.constructEvent(rawBody, signature, this.webhookSecret);
+      const canonicalType = STRIPE_EVENT_MAP.get(event.type) ?? event.type;
 
-      return Promise.resolve({
+      return {
         eventId: event.id,
-        eventType: event.type,
+        eventType: canonicalType,
         data: event.data.object as unknown as Record<string, unknown>,
-      });
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       throw new PaymentError(`Webhook signature verification failed: ${message}`);

@@ -76,7 +76,7 @@ describe('ProductsResolver', () => {
 
       await resolver.products(5, 'abc', filter, sort);
 
-      expect(productsService.findAll).toHaveBeenCalledWith(filter, sort, 5, 'abc');
+      expect(productsService.findAll).toHaveBeenCalledWith(filter, sort, 5, 'abc', undefined);
     });
   });
 
@@ -88,7 +88,7 @@ describe('ProductsResolver', () => {
 
       const result = await resolver.product('test-product', undefined);
 
-      expect(productsService.findBySlug).toHaveBeenCalledWith('test-product');
+      expect(productsService.findBySlug).toHaveBeenCalledWith('test-product', undefined);
       expect(result).toEqual(mockProduct);
     });
 
@@ -97,7 +97,7 @@ describe('ProductsResolver', () => {
 
       const result = await resolver.product(undefined, 'prod-1');
 
-      expect(productsService.findById).toHaveBeenCalledWith('prod-1');
+      expect(productsService.findById).toHaveBeenCalledWith('prod-1', undefined);
       expect(result).toEqual(mockProduct);
     });
 

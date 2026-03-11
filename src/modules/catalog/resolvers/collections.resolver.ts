@@ -7,6 +7,8 @@ import {
   CreateCollectionPayload,
   UpdateCollectionPayload,
   DeleteCollectionPayload,
+  AddProductToCollectionPayload,
+  RemoveProductFromCollectionPayload,
 } from '../models/catalog-payloads.model.js';
 import { CreateCollectionInput, createCollectionSchema } from '../dto/create-collection.input.js';
 import { UpdateCollectionInput, updateCollectionSchema } from '../dto/update-collection.input.js';
@@ -21,8 +23,9 @@ export class CollectionsResolver {
   async collections(
     @Args('first', { type: () => Int, nullable: true, defaultValue: 20 }) first?: number,
     @Args('after', { nullable: true }) after?: string,
+    @Args('search', { nullable: true }) search?: string,
   ): Promise<CollectionConnection> {
-    const result = await this.collectionsService.findAll(first ?? 20, after);
+    const result = await this.collectionsService.findAll(first ?? 20, after, search);
 
     return {
       edges: result.edges.map((e) => ({
@@ -43,6 +46,18 @@ export class CollectionsResolver {
   @Query(() => CollectionModel, { nullable: true })
   async collection(@Args('slug') slug: string): Promise<CollectionModel | null> {
     return this.collectionsService.findBySlug(slug) as Promise<CollectionModel | null>;
+  }
+
+  @Roles('admin', 'superadmin')
+  @Query(() => CollectionModel, { nullable: true })
+  async collectionById(@Args('id') id: string): Promise<CollectionModel | null> {
+    const result = await this.collectionsService.findByIdWithProducts(id);
+    if (!result) return null;
+
+    return {
+      ...result,
+      products: result.products.map((pc) => pc.product),
+    } as unknown as CollectionModel;
   }
 
   @Roles('admin', 'superadmin')
@@ -94,6 +109,42 @@ export class CollectionsResolver {
       };
     }
     return { collection: result as unknown as CollectionModel };
+  }
+
+  @Roles('admin', 'superadmin')
+  @Mutation(() => AddProductToCollectionPayload)
+  async addProductToCollection(
+    @Args('collectionId') collectionId: string,
+    @Args('productId') productId: string,
+  ): Promise<typeof AddProductToCollectionPayload> {
+    const result = await this.collectionsService.addProduct(collectionId, productId);
+    if (!result) {
+      return {
+        message: 'Collection or product not found',
+        code: 'NOT_FOUND',
+        entity: 'ProductCollection',
+        entityId: `${collectionId}:${productId}`,
+      };
+    }
+    return { success: true };
+  }
+
+  @Roles('admin', 'superadmin')
+  @Mutation(() => RemoveProductFromCollectionPayload)
+  async removeProductFromCollection(
+    @Args('collectionId') collectionId: string,
+    @Args('productId') productId: string,
+  ): Promise<typeof RemoveProductFromCollectionPayload> {
+    const result = await this.collectionsService.removeProduct(collectionId, productId);
+    if (!result) {
+      return {
+        message: 'Product not in collection',
+        code: 'NOT_FOUND',
+        entity: 'ProductCollection',
+        entityId: `${collectionId}:${productId}`,
+      };
+    }
+    return { success: true };
   }
 
   @Roles('admin', 'superadmin')

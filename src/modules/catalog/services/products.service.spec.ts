@@ -1,4 +1,6 @@
+import { ForbiddenException } from '@nestjs/common';
 import { ProductsService } from './products.service';
+import { ProductCacheService } from './product-cache.service';
 import { PrismaService } from '../../../common/database/prisma.service';
 import { AttributeValidationService } from '../../attributes/services/attribute-validation.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -9,6 +11,7 @@ describe('ProductsService', () => {
   let prisma: jest.Mocked<PrismaService>;
   let events: jest.Mocked<EventEmitter2>;
   let attributeValidation: jest.Mocked<AttributeValidationService>;
+  let productCache: jest.Mocked<ProductCacheService>;
 
   const mockProduct = {
     id: 'prod-1',
@@ -60,6 +63,14 @@ describe('ProductsService', () => {
       attributeDefinition: {
         findMany: jest.fn(),
       },
+      productSalesChannel: {
+        findUnique: jest.fn(),
+        create: jest.fn(),
+      },
+      category: {
+        findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       $transaction: jest.fn((fn) => fn(prisma)),
     } as unknown as jest.Mocked<PrismaService>;
 
@@ -71,7 +82,14 @@ describe('ProductsService', () => {
       validate: jest.fn().mockReturnValue({ valid: true }),
     } as unknown as jest.Mocked<AttributeValidationService>;
 
-    service = new ProductsService(prisma, events, attributeValidation);
+    productCache = {
+      getById: jest.fn().mockResolvedValue(null),
+      getBySlug: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue(undefined),
+      invalidate: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<ProductCacheService>;
+
+    service = new ProductsService(prisma, events, attributeValidation, productCache);
   });
 
   describe('findAll', () => {
@@ -97,16 +115,24 @@ describe('ProductsService', () => {
       expect(result.hasNextPage).toBe(true);
     });
 
-    it('should apply category filter', async () => {
+    it('should apply category filter including children', async () => {
       (prisma.product.findMany as jest.Mock).mockResolvedValue([]);
       (prisma.product.count as jest.Mock).mockResolvedValue(0);
+      // collectCategorySlugs now loads all categories in one query and traverses in memory
+      (prisma.category as unknown as { findMany: jest.Mock }).findMany.mockResolvedValue([
+        { id: 'cat-1', slug: 'electronics', parentId: null },
+        { id: 'cat-2', slug: 'laptops', parentId: 'cat-1' },
+        { id: 'cat-3', slug: 'phones', parentId: 'cat-1' },
+      ]);
 
       await service.findAll({ categorySlug: 'electronics' });
       expect(prisma.product.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({
             categories: {
-              some: { category: { slug: 'electronics', deletedAt: null } },
+              some: {
+                category: { slug: { in: ['electronics', 'laptops', 'phones'] }, deletedAt: null },
+              },
             },
           }),
         }),
@@ -249,6 +275,48 @@ describe('ProductsService', () => {
       expect(result.hasPreviousPage).toBe(true);
     });
 
+    it('should apply composite cursor filter for NAME sort', async () => {
+      (prisma.product.findMany as jest.Mock).mockResolvedValue([mockProduct]);
+      (prisma.product.count as jest.Mock).mockResolvedValue(1);
+
+      const compositeCursor = Buffer.from(
+        JSON.stringify({ id: 'prod-0', sortField: 'name', sortValue: 'Alpha' }),
+      ).toString('base64');
+      await service.findAll(undefined, { field: 'NAME', direction: 'ASC' }, 20, compositeCursor);
+      expect(prisma.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [{ name: { gt: 'Alpha' } }, { name: 'Alpha', id: { gt: 'prod-0' } }],
+          }),
+        }),
+      );
+    });
+
+    it('should use lt comparator for DESC sort cursor', async () => {
+      (prisma.product.findMany as jest.Mock).mockResolvedValue([mockProduct]);
+      (prisma.product.count as jest.Mock).mockResolvedValue(1);
+
+      const compositeCursor = Buffer.from(
+        JSON.stringify({ id: 'prod-0', sortField: 'createdAt', sortValue: '2026-01-01' }),
+      ).toString('base64');
+      await service.findAll(
+        undefined,
+        { field: 'CREATED_AT', direction: 'DESC' },
+        20,
+        compositeCursor,
+      );
+      expect(prisma.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            OR: [
+              { createdAt: { lt: '2026-01-01' } },
+              { createdAt: '2026-01-01', id: { gt: 'prod-0' } },
+            ],
+          }),
+        }),
+      );
+    });
+
     it('should return null cursors when no results', async () => {
       (prisma.product.findMany as jest.Mock).mockResolvedValue([]);
       (prisma.product.count as jest.Mock).mockResolvedValue(0);
@@ -310,6 +378,29 @@ describe('ProductsService', () => {
         }),
       );
     });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.product.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.product.count as jest.Mock).mockResolvedValue(0);
+
+      await service.findAll(undefined, undefined, 20, undefined, 'ch-1');
+      expect(prisma.product.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should omit channel filter when channelId is not provided', async () => {
+      (prisma.product.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.product.count as jest.Mock).mockResolvedValue(0);
+
+      await service.findAll(undefined, undefined, 20);
+      const callArg = (prisma.product.findMany as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('salesChannels');
+    });
   });
 
   describe('findBySlug', () => {
@@ -323,6 +414,50 @@ describe('ProductsService', () => {
           where: expect.objectContaining({ slug: 'test-product', status: 'ACTIVE' }),
         }),
       );
+    });
+
+    it('should return cached product on cache hit', async () => {
+      (productCache.getBySlug as jest.Mock).mockResolvedValue(mockProduct);
+
+      const result = await service.findBySlug('test-product');
+      expect(result).toEqual(mockProduct);
+      expect(prisma.product.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findBySlug('test-product');
+      expect(productCache.set).toHaveBeenCalledWith('prod-1', 'test-product', mockProduct);
+    });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findBySlug('test-product', 'ch-1');
+      expect(prisma.product.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should use channelId-prefixed key for cache lookup and storage when channelId provided', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findBySlug('test-product', 'ch-1');
+      expect(productCache.getBySlug).toHaveBeenCalledWith('ch-1:test-product');
+      expect(productCache.set).toHaveBeenCalledWith('prod-1', 'ch-1:test-product', mockProduct);
+    });
+
+    it('should return cached product using channelId-prefixed key on cache hit', async () => {
+      (productCache.getBySlug as jest.Mock).mockResolvedValue(mockProduct);
+
+      const result = await service.findBySlug('test-product', 'ch-1');
+      expect(result).toEqual(mockProduct);
+      expect(prisma.product.findFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -342,6 +477,50 @@ describe('ProductsService', () => {
       (prisma.product.findFirst as jest.Mock).mockResolvedValue(null);
       const result = await service.findById('missing');
       expect(result).toBeNull();
+    });
+
+    it('should return cached product on cache hit', async () => {
+      (productCache.getById as jest.Mock).mockResolvedValue(mockProduct);
+
+      const result = await service.findById('prod-1');
+      expect(result).toEqual(mockProduct);
+      expect(prisma.product.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findById('prod-1');
+      expect(productCache.set).toHaveBeenCalledWith('prod-1', 'test-product', mockProduct);
+    });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findById('prod-1', 'ch-1');
+      expect(prisma.product.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should use channelId-prefixed key for cache lookup and storage when channelId provided', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.findById('prod-1', 'ch-1');
+      expect(productCache.getById).toHaveBeenCalledWith('ch-1:prod-1');
+      expect(productCache.set).toHaveBeenCalledWith('ch-1:prod-1', 'test-product', mockProduct);
+    });
+
+    it('should return cached product using channelId-prefixed key on cache hit', async () => {
+      (productCache.getById as jest.Mock).mockResolvedValue(mockProduct);
+
+      const result = await service.findById('prod-1', 'ch-1');
+      expect(result).toEqual(mockProduct);
+      expect(prisma.product.findFirst).not.toHaveBeenCalled();
     });
   });
 
@@ -409,6 +588,27 @@ describe('ProductsService', () => {
           attributes: [{ definitionId: 'missing-def', value: 'red' }],
         }),
       ).rejects.toThrow('Attribute definition missing-def not found');
+    });
+
+    it('should auto-assign product to channel when channelId provided', async () => {
+      (prisma.product.create as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.product.findUniqueOrThrow as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.productSalesChannel as any).create = jest.fn().mockResolvedValue({});
+
+      await service.create({ name: 'Test Product' }, 'ch-1');
+
+      expect((prisma as any).productSalesChannel.create).toHaveBeenCalledWith({
+        data: { productId: 'prod-1', salesChannelId: 'ch-1' },
+      });
+    });
+
+    it('should not assign product to channel when channelId is omitted', async () => {
+      (prisma.product.create as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.product.findUniqueOrThrow as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.create({ name: 'Test Product' });
+
+      expect((prisma as any).productSalesChannel.create).not.toHaveBeenCalled();
     });
   });
 
@@ -500,6 +700,39 @@ describe('ProductsService', () => {
       expect(prisma.productAttributeValue.deleteMany).toHaveBeenCalled();
       expect(prisma.productAttributeValue.createMany).not.toHaveBeenCalled();
     });
+
+    it('should invalidate cache after update', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.product.update as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.product.findUniqueOrThrow as jest.Mock).mockResolvedValue(mockProduct);
+
+      await service.update('prod-1', { name: 'Updated' });
+      expect(productCache.invalidate).toHaveBeenCalledWith('prod-1', 'test-product');
+    });
+
+    it('should throw ForbiddenException when channelId provided and product not in channel', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.productSalesChannel as any).findUnique = jest.fn().mockResolvedValue(null);
+
+      await expect(service.update('prod-1', { name: 'Updated' }, 'ch-1')).rejects.toThrow(
+        'Access denied: product does not belong to your channel',
+      );
+    });
+
+    it('should proceed with update when channelId provided and product is in channel', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.productSalesChannel as any).findUnique = jest
+        .fn()
+        .mockResolvedValue({ productId: 'prod-1', salesChannelId: 'ch-1' });
+      (prisma.product.update as jest.Mock).mockResolvedValue({ ...mockProduct, name: 'Updated' });
+      (prisma.product.findUniqueOrThrow as jest.Mock).mockResolvedValue({
+        ...mockProduct,
+        name: 'Updated',
+      });
+
+      const result = await service.update('prod-1', { name: 'Updated' }, 'ch-1');
+      expect(result?.name).toBe('Updated');
+    });
   });
 
   describe('publish', () => {
@@ -510,7 +743,19 @@ describe('ProductsService', () => {
 
       const result = await service.publish('prod-1');
       expect(result?.status).toBe('ACTIVE');
-      expect(events.emit).toHaveBeenCalledWith('product.published', { productId: 'prod-1' });
+      expect(events.emit).toHaveBeenCalledWith('product.published', {
+        productId: 'prod-1',
+        slug: 'test-product',
+      });
+    });
+
+    it('should invalidate cache after publish', async () => {
+      const draftProduct = { ...mockProduct, status: 'DRAFT' };
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(draftProduct);
+      (prisma.product.update as jest.Mock).mockResolvedValue({ ...draftProduct, status: 'ACTIVE' });
+
+      await service.publish('prod-1');
+      expect(productCache.invalidate).toHaveBeenCalledWith('prod-1', 'test-product');
     });
 
     it('should throw when publishing non-DRAFT product', async () => {
@@ -528,6 +773,16 @@ describe('ProductsService', () => {
       const result = await service.publish('missing');
       expect(result).toBeNull();
     });
+
+    it('should throw ForbiddenException when channelId provided and product not in channel', async () => {
+      const draftProduct = { ...mockProduct, status: 'DRAFT' };
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(draftProduct);
+      (prisma.productSalesChannel as any).findUnique = jest.fn().mockResolvedValue(null);
+
+      await expect(service.publish('prod-1', 'ch-1')).rejects.toThrow(
+        'Access denied: product does not belong to your channel',
+      );
+    });
   });
 
   describe('archive', () => {
@@ -543,7 +798,24 @@ describe('ProductsService', () => {
 
       const result = await service.archive('prod-1');
       expect(result?.status).toBe('ARCHIVED');
-      expect(events.emit).toHaveBeenCalledWith('product.archived', { productId: 'prod-1' });
+      expect(events.emit).toHaveBeenCalledWith('product.archived', {
+        productId: 'prod-1',
+        slug: 'test-product',
+      });
+    });
+
+    it('should invalidate cache after archive', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue({
+        ...mockProduct,
+        status: 'ACTIVE',
+      });
+      (prisma.product.update as jest.Mock).mockResolvedValue({
+        ...mockProduct,
+        status: 'ARCHIVED',
+      });
+
+      await service.archive('prod-1');
+      expect(productCache.invalidate).toHaveBeenCalledWith('prod-1', 'test-product');
     });
 
     it('should throw when archiving non-ACTIVE product', async () => {
@@ -563,7 +835,18 @@ describe('ProductsService', () => {
 
       const result = await service.delete('prod-1');
       expect(result).toBe(true);
-      expect(events.emit).toHaveBeenCalledWith('product.deleted', { productId: 'prod-1' });
+      expect(events.emit).toHaveBeenCalledWith('product.deleted', {
+        productId: 'prod-1',
+        slug: 'test-product',
+      });
+    });
+
+    it('should invalidate cache after delete', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.$transaction as jest.Mock).mockResolvedValue([]);
+
+      await service.delete('prod-1');
+      expect(productCache.invalidate).toHaveBeenCalledWith('prod-1', 'test-product');
     });
 
     it('should return false for non-existent product', async () => {
@@ -571,6 +854,15 @@ describe('ProductsService', () => {
 
       const result = await service.delete('missing');
       expect(result).toBe(false);
+    });
+
+    it('should throw ForbiddenException when channelId provided and product not in channel', async () => {
+      (prisma.product.findFirst as jest.Mock).mockResolvedValue(mockProduct);
+      (prisma.productSalesChannel as any).findUnique = jest.fn().mockResolvedValue(null);
+
+      await expect(service.delete('prod-1', 'ch-1')).rejects.toThrow(
+        'Access denied: product does not belong to your channel',
+      );
     });
   });
 });

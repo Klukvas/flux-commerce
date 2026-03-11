@@ -17,6 +17,7 @@ describe('AdminAuthService', () => {
     lastName: 'User',
     status: 'ACTIVE' as const,
     deletedAt: null,
+    salesChannelId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     roles: [
@@ -88,6 +89,24 @@ describe('AdminAuthService', () => {
           type: 'admin',
           roles: ['superadmin'],
           permissions: ['catalog:read', 'catalog:write'],
+          salesChannelId: null,
+        }),
+      );
+    });
+
+    it('should include salesChannelId in JWT payload for seller admin', async () => {
+      const sellerAdmin = { ...mockAdmin, salesChannelId: 'channel-a' };
+      (prisma.adminUser.findFirst as jest.Mock).mockResolvedValue(sellerAdmin);
+
+      await service.login(
+        { email: 'seller@efluxcom.local', password: 'Admin123!' },
+        'Chrome',
+        '127.0.0.1',
+      );
+
+      expect(tokenService.signAccessToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          salesChannelId: 'channel-a',
         }),
       );
     });
@@ -154,6 +173,23 @@ describe('AdminAuthService', () => {
           type: 'admin',
           roles: ['superadmin'],
           permissions: ['catalog:read', 'catalog:write'],
+          salesChannelId: null,
+        }),
+      );
+    });
+
+    it('should include salesChannelId in JWT payload for seller admin on refresh', async () => {
+      const sellerAdmin = { ...mockAdmin, salesChannelId: 'channel-a' };
+      const rotatedSession = { id: 'session-2', adminUserId: 'admin-1' };
+      tokenService.rotateAdminRefreshToken.mockResolvedValue(rotatedSession as any);
+      (prisma.adminUser.findUnique as jest.Mock).mockResolvedValue(sellerAdmin);
+
+      const result = await service.refreshToken('old-refresh-token', 'Chrome', '127.0.0.1');
+
+      expect(result).not.toBeNull();
+      expect(tokenService.signAccessToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          salesChannelId: 'channel-a',
         }),
       );
     });

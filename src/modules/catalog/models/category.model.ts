@@ -26,6 +26,9 @@ export class CategoryModel {
   @Field(() => String, { nullable: true })
   metaDescription?: string | null;
 
+  @Field(() => Int)
+  productCount?: number;
+
   @Field(() => [CategoryModel], { nullable: true })
   children?: CategoryModel[];
 

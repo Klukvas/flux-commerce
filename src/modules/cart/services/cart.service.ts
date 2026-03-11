@@ -9,6 +9,7 @@ import { CartCacheService } from './cart-cache.service.js';
 
 export interface CreateCartServiceInput {
   readonly currencyCode: string;
+  readonly salesChannelId?: string;
   readonly metadata?: unknown;
 }
 
@@ -71,6 +72,7 @@ export class CartService {
       data: {
         token,
         customerId,
+        salesChannelId: input.salesChannelId,
         currencyCode: input.currencyCode,
         status: 'ACTIVE',
         metadata: input.metadata as never,
@@ -108,8 +110,19 @@ export class CartService {
   }
 
   async addItem(cartId: string, variantId: string, quantity: number): Promise<unknown> {
+    // Load cart to get channel context
+    const activeCart = await this.prisma.cart.findFirst({
+      where: { id: cartId, status: 'ACTIVE' },
+    });
+    if (!activeCart) return null;
+
+    // Validate variant exists and belongs to the cart's channel
+    const channelFilter = activeCart.salesChannelId
+      ? { product: { salesChannels: { some: { salesChannelId: activeCart.salesChannelId } } } }
+      : {};
+
     const variant = await this.prisma.productVariant.findFirst({
-      where: { id: variantId, deletedAt: null },
+      where: { id: variantId, deletedAt: null, ...channelFilter },
     });
 
     if (!variant) {
@@ -208,7 +221,7 @@ export class CartService {
     if (!cart) return null;
 
     const totals = await this.getCartTotals(cartId);
-    await this.coupons.validateCoupon(code, totals.subtotal);
+    await this.coupons.validateCoupon(code, totals.subtotal, cart.salesChannelId ?? undefined);
 
     const coupon = await this.coupons.findByCode(code);
     if (!coupon) return null;
@@ -277,6 +290,16 @@ export class CartService {
 
       tokensToInvalidate.push((customerCart as { token: string }).token);
 
+      // Propagate salesChannelId from guest cart if customer cart lacks one
+      const guestChannelId = (guestCart as { salesChannelId?: string | null }).salesChannelId;
+      const customerChannelId = (customerCart as { salesChannelId?: string | null }).salesChannelId;
+      if (guestChannelId && !customerChannelId) {
+        await tx.cart.update({
+          where: { id: customerCart.id },
+          data: { salesChannelId: guestChannelId },
+        });
+      }
+
       const guestItems = (
         guestCart as { items: readonly { variantId: string; quantity: number }[] }
       ).items;
@@ -339,6 +362,7 @@ export class CartService {
     }
 
     const typedCart = cart as {
+      salesChannelId: string | null;
       items: readonly {
         variantId: string;
         quantity: number;
@@ -359,7 +383,12 @@ export class CartService {
     let itemCount = 0;
 
     for (const item of typedCart.items) {
-      const price = await this.variantPrices.resolvePrice(item.variantId);
+      const price = await this.variantPrices.resolvePrice(
+        item.variantId,
+        undefined,
+        undefined,
+        typedCart.salesChannelId ?? undefined,
+      );
       const unitPrice = (price as { amount: number } | null)?.amount ?? 0;
       subtotal += unitPrice * item.quantity;
       itemCount += item.quantity;

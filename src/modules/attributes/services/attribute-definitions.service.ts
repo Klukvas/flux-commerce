@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../common/database/prisma.service.js';
+import { AttributeCacheService } from './attribute-cache.service.js';
 import { NotFoundError } from '../../../common/errors/not-found.error.js';
 import { ValidationError } from '../../../common/errors/validation.error.js';
 import { slugify } from '../../../common/utils/slugify.js';
@@ -44,10 +45,17 @@ const INCLUDE_OPTIONS = { options: { orderBy: { position: 'asc' as const } } } a
 export class AttributeDefinitionsService {
   private readonly logger = new Logger(AttributeDefinitionsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attributeCache: AttributeCacheService,
+  ) {}
 
   async findAll(page: number = 1, limit: number = 20): Promise<PaginatedDefinitions> {
     const safeLimit = Math.min(Math.max(1, limit), 100);
+
+    const cached = await this.attributeCache.getList(page, safeLimit);
+    if (cached) return cached as PaginatedDefinitions;
+
     const [definitions, total] = await Promise.all([
       this.prisma.attributeDefinition.findMany({
         skip: (page - 1) * safeLimit,
@@ -58,25 +66,45 @@ export class AttributeDefinitionsService {
       this.prisma.attributeDefinition.count(),
     ]);
 
-    return { definitions, total };
+    const result = { definitions, total };
+    await this.attributeCache.setList(page, safeLimit, result);
+    return result;
   }
 
   async findById(
     id: string,
   ): Promise<(AttributeDefinition & { options: AttributeOption[] }) | null> {
-    return this.prisma.attributeDefinition.findUnique({
+    const cached = await this.attributeCache.getById(id);
+    if (cached) return cached as AttributeDefinition & { options: AttributeOption[] };
+
+    const definition = await this.prisma.attributeDefinition.findUnique({
       where: { id },
       include: INCLUDE_OPTIONS,
     });
+
+    if (definition) {
+      await this.attributeCache.setOne(definition.id, definition.slug, definition);
+    }
+
+    return definition;
   }
 
   async findBySlug(
     slug: string,
   ): Promise<(AttributeDefinition & { options: AttributeOption[] }) | null> {
-    return this.prisma.attributeDefinition.findUnique({
+    const cached = await this.attributeCache.getBySlug(slug);
+    if (cached) return cached as AttributeDefinition & { options: AttributeOption[] };
+
+    const definition = await this.prisma.attributeDefinition.findUnique({
       where: { slug },
       include: INCLUDE_OPTIONS,
     });
+
+    if (definition) {
+      await this.attributeCache.setOne(definition.id, definition.slug, definition);
+    }
+
+    return definition;
   }
 
   async create(
@@ -101,6 +129,7 @@ export class AttributeDefinitionsService {
         include: INCLUDE_OPTIONS,
       });
 
+      await this.attributeCache.invalidateAll();
       this.logger.log(`Created attribute definition: ${definition.name} (${definition.slug})`);
       return definition;
     } catch (error) {
@@ -120,7 +149,7 @@ export class AttributeDefinitionsService {
     const existing = await this.prisma.attributeDefinition.findUnique({ where: { id } });
     if (!existing) return null;
 
-    return this.prisma.attributeDefinition.update({
+    const definition = await this.prisma.attributeDefinition.update({
       where: { id },
       data: {
         ...(input.name !== undefined && { name: input.name }),
@@ -130,6 +159,9 @@ export class AttributeDefinitionsService {
       },
       include: INCLUDE_OPTIONS,
     });
+
+    await this.attributeCache.invalidateAll();
+    return definition;
   }
 
   async delete(id: string): Promise<boolean> {
@@ -155,6 +187,7 @@ export class AttributeDefinitionsService {
     }
 
     await this.prisma.attributeDefinition.delete({ where: { id } });
+    await this.attributeCache.invalidateAll();
     this.logger.log(`Deleted attribute definition: ${existing.name}`);
     return true;
   }
@@ -177,7 +210,7 @@ export class AttributeDefinitionsService {
     }
 
     try {
-      return await this.prisma.attributeOption.create({
+      const option = await this.prisma.attributeOption.create({
         data: {
           attributeDefinitionId: definitionId,
           label: input.label,
@@ -185,6 +218,9 @@ export class AttributeDefinitionsService {
           position: input.position ?? 0,
         },
       });
+
+      await this.attributeCache.invalidateAll();
+      return option;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ValidationError([
@@ -202,13 +238,16 @@ export class AttributeDefinitionsService {
     const existing = await this.prisma.attributeOption.findUnique({ where: { id } });
     if (!existing) return null;
 
-    return this.prisma.attributeOption.update({
+    const option = await this.prisma.attributeOption.update({
       where: { id },
       data: {
         ...(input.label !== undefined && { label: input.label }),
         ...(input.position !== undefined && { position: input.position }),
       },
     });
+
+    await this.attributeCache.invalidateAll();
+    return option;
   }
 
   async deleteOption(id: string): Promise<boolean> {
@@ -243,6 +282,7 @@ export class AttributeDefinitionsService {
     }
 
     await this.prisma.attributeOption.delete({ where: { id } });
+    await this.attributeCache.invalidateAll();
     return true;
   }
 }

@@ -18,6 +18,7 @@ describe('CartService', () => {
     id: 'cart-1',
     token: 'token-abc',
     customerId: null,
+    salesChannelId: null,
     currencyCode: 'USD',
     status: 'ACTIVE',
     metadata: null,
@@ -194,6 +195,7 @@ describe('CartService', () => {
 
   describe('addItem', () => {
     it('should add new item to cart', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
         available: true,
@@ -219,6 +221,7 @@ describe('CartService', () => {
     });
 
     it('should sum quantity when item already exists in cart', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
         available: true,
@@ -239,6 +242,7 @@ describe('CartService', () => {
     });
 
     it('should return null when variant does not exist', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(null);
 
       const result = await service.addItem('cart-1', 'variant-missing', 1);
@@ -247,6 +251,7 @@ describe('CartService', () => {
     });
 
     it('should check inventory availability', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
         available: true,
@@ -261,6 +266,7 @@ describe('CartService', () => {
     });
 
     it('should check availability for combined quantity when item exists', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
         available: true,
@@ -277,6 +283,7 @@ describe('CartService', () => {
     });
 
     it('should throw InsufficientStockError when stock is insufficient for addItem', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (prisma.cartItem.findUnique as jest.Mock).mockResolvedValue(null);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
@@ -291,6 +298,7 @@ describe('CartService', () => {
     });
 
     it('should invalidate cache after adding item', async () => {
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(mockCart);
       (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
       (inventory.checkAvailability as jest.Mock).mockResolvedValue({
         available: true,
@@ -438,6 +446,92 @@ describe('CartService', () => {
     });
   });
 
+  describe('channel isolation', () => {
+    it('should pass cart.salesChannelId to validateCoupon in applyCoupon', async () => {
+      const channelCart = { ...mockCart, salesChannelId: 'ch-1' };
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValue(channelCart);
+      (coupons.validateCoupon as jest.Mock).mockResolvedValue(mockCoupon);
+      (coupons.findByCode as jest.Mock).mockResolvedValue(mockCoupon);
+      (prisma.cartCoupon.upsert as jest.Mock).mockResolvedValue({});
+      (prisma.cart.findUnique as jest.Mock)
+        .mockResolvedValueOnce(channelCart)
+        .mockResolvedValueOnce(channelCart)
+        .mockResolvedValueOnce({ ...channelCart, coupons: [{ coupon: mockCoupon }] });
+
+      await service.applyCoupon('cart-1', 'SAVE10');
+
+      expect(coupons.validateCoupon).toHaveBeenCalledWith('SAVE10', 0, 'ch-1');
+    });
+
+    it('should validate variant is in cart channel when addItem called with channeled cart', async () => {
+      const channelCart = { ...mockCart, salesChannelId: 'ch-1' };
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(channelCart);
+      (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
+      (inventory.checkAvailability as jest.Mock).mockResolvedValue({
+        available: true,
+        currentStock: 10,
+      });
+      (prisma.cartItem.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.cartItem.upsert as jest.Mock).mockResolvedValue(mockCartItem);
+      (prisma.cart.findUnique as jest.Mock).mockResolvedValue(channelCart);
+
+      await service.addItem('cart-1', 'variant-1', 1);
+
+      expect(prisma.productVariant.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            product: { salesChannels: { some: { salesChannelId: 'ch-1' } } },
+          }),
+        }),
+      );
+    });
+
+    it('should not add channel filter when cart has no salesChannelId', async () => {
+      const noChannelCart = { ...mockCart, salesChannelId: null };
+      (prisma.cart.findFirst as jest.Mock).mockResolvedValueOnce(noChannelCart);
+      (prisma.productVariant.findFirst as jest.Mock).mockResolvedValue(mockVariant);
+      (inventory.checkAvailability as jest.Mock).mockResolvedValue({
+        available: true,
+        currentStock: 10,
+      });
+      (prisma.cartItem.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.cartItem.upsert as jest.Mock).mockResolvedValue(mockCartItem);
+      (prisma.cart.findUnique as jest.Mock).mockResolvedValue(noChannelCart);
+
+      await service.addItem('cart-1', 'variant-1', 1);
+
+      const callArg = (prisma.productVariant.findFirst as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('product');
+    });
+
+    it('should pass channelId to resolvePrice in getCartTotals', async () => {
+      const channelCartWithItems = {
+        ...mockCart,
+        salesChannelId: 'ch-1',
+        items: [
+          {
+            variantId: 'variant-1',
+            quantity: 1,
+            variant: { prices: [{ amount: 1000 }] },
+          },
+        ],
+        coupons: [],
+      };
+
+      (prisma.cart.findUnique as jest.Mock).mockResolvedValue(channelCartWithItems);
+      (variantPrices.resolvePrice as jest.Mock).mockResolvedValue({ amount: 1000 });
+
+      await service.getCartTotals('cart-1');
+
+      expect(variantPrices.resolvePrice).toHaveBeenCalledWith(
+        'variant-1',
+        undefined,
+        undefined,
+        'ch-1',
+      );
+    });
+  });
+
   describe('applyCoupon', () => {
     it('should apply coupon to active cart', async () => {
       // mockCart has empty items/coupons so getCartTotals returns subtotal = 0
@@ -457,7 +551,7 @@ describe('CartService', () => {
 
       const result = await service.applyCoupon('cart-1', 'SAVE10');
       expect(result).toEqual(cartWithCoupon);
-      expect(coupons.validateCoupon).toHaveBeenCalledWith('SAVE10', 0);
+      expect(coupons.validateCoupon).toHaveBeenCalledWith('SAVE10', 0, undefined);
       expect(prisma.cartCoupon.upsert).toHaveBeenCalled();
     });
 
@@ -478,7 +572,7 @@ describe('CartService', () => {
 
       const result = await service.applyCoupon('cart-1', 'INVALID');
       expect(result).toBeNull();
-      expect(coupons.validateCoupon).toHaveBeenCalledWith('INVALID', 0);
+      expect(coupons.validateCoupon).toHaveBeenCalledWith('INVALID', 0, undefined);
     });
 
     it('should invalidate cache after applying coupon', async () => {

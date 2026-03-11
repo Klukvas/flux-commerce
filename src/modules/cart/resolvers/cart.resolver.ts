@@ -1,5 +1,7 @@
 import { Resolver, Query, Mutation, Args, Int, ResolveField, Parent } from '@nestjs/graphql';
 import { Public } from '../../../common/decorators/public.decorator.js';
+import { CurrentChannel } from '../../../common/decorators/current-channel.decorator.js';
+import type { CachedChannelData } from '../../../common/graphql/gql-context.type.js';
 import { CouponError } from '../../../common/errors/coupon.error.js';
 import { CouponErrorReason } from '../../../common/graphql/shared-payloads.model.js';
 import { InsufficientStockError } from '../../../common/errors/insufficient-stock.error.js';
@@ -39,7 +41,10 @@ export class CartResolver {
 
   @Public()
   @Mutation(() => CreateCartPayload)
-  async createCart(@Args('input') input: CreateCartInput): Promise<typeof CreateCartPayload> {
+  async createCart(
+    @Args('input') input: CreateCartInput,
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<typeof CreateCartPayload> {
     const validation = createCartSchema.safeParse(input);
     if (!validation.success) {
       return {
@@ -52,7 +57,12 @@ export class CartResolver {
       };
     }
 
-    const cart = await this.cartService.create(validation.data);
+    const createData = {
+      ...validation.data,
+      salesChannelId: channel?.id,
+    };
+
+    const cart = await this.cartService.create(createData);
     return { cart: cart as CartModel, token: (cart as { token: string }).token };
   }
 

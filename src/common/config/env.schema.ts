@@ -46,9 +46,18 @@ export const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 
+  MONOBANK_TOKEN: z.string().optional(),
+  MONOBANK_REDIRECT_URL: z.string().url().optional(),
+
+  NOVA_POSHTA_API_KEY: z.string().optional(),
+  NOVA_POSHTA_SENDER_REF: z.string().optional(),
+  NOVA_POSHTA_API_URL: z.string().url().default('https://api.novaposhta.ua/v2.0/json/'),
+
   WEBHOOK_ENCRYPTION_KEY: z.string().min(64),
   WEBHOOK_TIMEOUT_MS: z.coerce.number().default(5000),
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().default(3),
+
+  PRISMA_SLOW_QUERY_MS: z.coerce.number().int().positive().default(200),
 
   THROTTLE_TTL: z.coerce.number().int().positive().default(60),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(100),

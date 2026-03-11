@@ -4,6 +4,7 @@ import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { AppConfigService } from '../config/config.service.js';
 import { customScalars } from './scalars.js';
 import { createDepthLimitPlugin } from './depth-limit.plugin.js';
+import { createComplexityPlugin } from './complexity.plugin.js';
 
 @Module({
   imports: [
@@ -17,7 +18,7 @@ import { createDepthLimitPlugin } from './depth-limit.plugin.js';
         introspection: config.isDevelopment,
         context: ({ req, res }: { req: unknown; res: unknown }) => ({ req, res }),
         resolvers: customScalars,
-        plugins: [createDepthLimitPlugin()],
+        plugins: [createDepthLimitPlugin(), createComplexityPlugin()],
         formatError: (error) => {
           const originalError = error.extensions?.originalError as
             | { message?: string; statusCode?: number }

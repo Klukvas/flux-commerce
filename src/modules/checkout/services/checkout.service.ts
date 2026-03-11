@@ -103,6 +103,7 @@ export class CheckoutService {
       data: {
         cartId,
         customerId,
+        salesChannelId: cart.salesChannelId,
         currencyCode: cart.currencyCode,
         expiresAt,
         steps: {
@@ -239,6 +240,7 @@ export class CheckoutService {
       shippingAddress.state ?? undefined,
       checkout.subtotal,
       checkout.currencyCode,
+      checkout.salesChannelId ?? undefined,
     );
 
     const selectedRate = rates.find((r) => r.shippingMethodId === shippingMethodId);
@@ -304,7 +306,12 @@ export class CheckoutService {
 
     let subtotal = 0;
     for (const item of cart.items) {
-      const price = await this.variantPrices.resolvePrice(item.variantId);
+      const price = await this.variantPrices.resolvePrice(
+        item.variantId,
+        undefined,
+        undefined,
+        fullCheckout.salesChannelId ?? undefined,
+      );
       const unitPrice = (price as { amount: number } | null)?.amount ?? 0;
       subtotal += unitPrice * item.quantity;
     }
@@ -465,6 +472,7 @@ export class CheckoutService {
     // Create order
     const order = await this.orders.createFromCheckout({
       customerId: checkout.customerId ?? undefined,
+      salesChannelId: checkout.salesChannelId ?? undefined,
       email: checkout.email,
       shippingAddress: {
         firstName: shippingAddress.firstName,

@@ -344,30 +344,56 @@ describe('StripeAdapter', () => {
       );
       expect(result).toEqual({
         eventId: 'evt_123',
-        eventType: 'payment_intent.succeeded',
+        eventType: 'payment.succeeded',
         data: { id: 'pi_abc', amount: 5000 },
       });
     });
 
-    it('should throw PaymentError when signature verification fails with Error', () => {
+    it('should map payment_intent.payment_failed to payment.failed', async () => {
+      const mockEvent = {
+        id: 'evt_456',
+        type: 'payment_intent.payment_failed',
+        data: { object: { id: 'pi_abc', amount: 5000 } },
+      };
+      stripeMocks._mockWebhooks.constructEvent.mockReturnValue(mockEvent);
+
+      const result = await adapter.verifyWebhookSignature(Buffer.from('body'), 'sig_abc');
+
+      expect(result.eventType).toBe('payment.failed');
+    });
+
+    it('should pass through unmapped event types as-is', async () => {
+      const mockEvent = {
+        id: 'evt_789',
+        type: 'charge.refunded',
+        data: { object: { id: 'ch_abc' } },
+      };
+      stripeMocks._mockWebhooks.constructEvent.mockReturnValue(mockEvent);
+
+      const result = await adapter.verifyWebhookSignature(Buffer.from('body'), 'sig_abc');
+
+      expect(result.eventType).toBe('charge.refunded');
+    });
+
+    it('should throw PaymentError when signature verification fails with Error', async () => {
       stripeMocks._mockWebhooks.constructEvent.mockImplementation(() => {
         throw new Error('Signature mismatch');
       });
 
-      expect(() => adapter.verifyWebhookSignature(Buffer.from('body'), 'bad_sig')).toThrow(
+      await expect(adapter.verifyWebhookSignature(Buffer.from('body'), 'bad_sig')).rejects.toThrow(
         PaymentError,
       );
-      expect(() => adapter.verifyWebhookSignature(Buffer.from('body'), 'bad_sig')).toThrow(
+      await expect(adapter.verifyWebhookSignature(Buffer.from('body'), 'bad_sig')).rejects.toThrow(
         'Webhook signature verification failed: Signature mismatch',
       );
     });
 
-    it('should throw PaymentError with "Unknown error" when non-Error is thrown during verification', () => {
+    it('should throw PaymentError with "Unknown error" when non-Error is thrown during verification', async () => {
       stripeMocks._mockWebhooks.constructEvent.mockImplementation(() => {
         throw 'string error';
       });
 
-      expect(() => adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).toThrow(
+      await expect(adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).rejects.toThrow(
         'Webhook signature verification failed: Unknown error',
       );
     });
@@ -381,18 +407,18 @@ describe('StripeAdapter', () => {
       });
       await adapter.createPaymentIntent({ amount: 100, currencyCode: 'USD' });
 
-      // Simulate webhookSecret being cleared (defensive guard on line 121-123)
+      // Simulate webhookSecret being cleared (defensive guard)
       (adapter as unknown as { webhookSecret: string | undefined }).webhookSecret = undefined;
 
-      expect(() => adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).toThrow(
+      await expect(adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).rejects.toThrow(
         PaymentError,
       );
-      expect(() => adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).toThrow(
+      await expect(adapter.verifyWebhookSignature(Buffer.from('body'), 'sig')).rejects.toThrow(
         'Stripe webhook secret not configured',
       );
     });
 
-    it('should throw PaymentError when webhookSecret is not configured (via getStripe)', () => {
+    it('should throw PaymentError when webhookSecret is not configured (via getStripe)', async () => {
       const configNoWebhook = {
         get: jest.fn().mockImplementation((key: string) => {
           if (key === 'STRIPE_SECRET_KEY') return 'sk_test_123';
@@ -402,9 +428,9 @@ describe('StripeAdapter', () => {
 
       const adapterNoWebhook = new StripeAdapter(configNoWebhook);
 
-      expect(() => adapterNoWebhook.verifyWebhookSignature(Buffer.from('body'), 'sig')).toThrow(
-        'Stripe webhook secret not configured',
-      );
+      await expect(
+        adapterNoWebhook.verifyWebhookSignature(Buffer.from('body'), 'sig'),
+      ).rejects.toThrow('Stripe webhook secret not configured');
     });
   });
 });

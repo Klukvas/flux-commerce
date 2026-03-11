@@ -27,6 +27,7 @@ describe('CheckoutService', () => {
     id: 'cart-1',
     token: 'token-abc',
     customerId: null,
+    salesChannelId: null as string | null,
     currencyCode: 'USD',
     status: 'ACTIVE',
     metadata: null,
@@ -55,6 +56,7 @@ describe('CheckoutService', () => {
     id: 'checkout-1',
     cartId: 'cart-1',
     customerId: null,
+    salesChannelId: null as string | null,
     email: null,
     currencyCode: 'USD',
     status: 'PENDING',
@@ -492,7 +494,13 @@ describe('CheckoutService', () => {
       const result = await service.selectShippingMethod('checkout-1', 'method-1');
 
       expect(result).toEqual(updatedCheckout);
-      expect(shippingRates.getAvailableRates).toHaveBeenCalledWith('US', 'IL', 5000, 'USD');
+      expect(shippingRates.getAvailableRates).toHaveBeenCalledWith(
+        'US',
+        'IL',
+        5000,
+        'USD',
+        undefined,
+      );
       expect(mockTx.checkout.update).toHaveBeenCalledWith({
         where: { id: 'checkout-1' },
         data: {
@@ -623,7 +631,12 @@ describe('CheckoutService', () => {
           step: { in: ['EMAIL', 'SHIPPING_ADDRESS', 'SHIPPING_METHOD'] },
         },
       });
-      expect(variantPrices.resolvePrice).toHaveBeenCalledWith('variant-1');
+      expect(variantPrices.resolvePrice).toHaveBeenCalledWith(
+        'variant-1',
+        undefined,
+        undefined,
+        undefined,
+      );
       expect(taxService.calculateTax).toHaveBeenCalledWith('tax-cat-1', 'US', 'IL', 4500);
       expect(inventory.reserveStock).toHaveBeenCalledWith(
         'variant-1',
@@ -665,6 +678,63 @@ describe('CheckoutService', () => {
       await expect(service.finalizeTotals('checkout-1')).rejects.toThrow(CheckoutError);
       await expect(service.finalizeTotals('checkout-1')).rejects.toThrow(
         'Required steps not complete: SHIPPING_ADDRESS, SHIPPING_METHOD',
+      );
+    });
+
+    it('should pass salesChannelId to resolvePrice in finalizeTotals', async () => {
+      const channelCart = {
+        ...mockCart,
+        salesChannelId: 'ch-1',
+        items: [
+          {
+            id: 'item-1',
+            cartId: 'cart-1',
+            variantId: 'variant-1',
+            quantity: 1,
+            createdAt: new Date(),
+            variant: {
+              sku: 'SKU-001',
+              name: 'Red / M',
+              prices: [{ amount: 2500 }],
+              product: { name: 'T-Shirt' },
+            },
+          },
+        ],
+        coupons: [],
+      };
+      const channelCheckout = {
+        ...mockCheckout,
+        salesChannelId: 'ch-1',
+        shippingAddressId: null,
+        shippingTotal: 0,
+        cart: channelCart,
+      };
+
+      (prisma.checkout.findUnique as jest.Mock)
+        .mockResolvedValueOnce(channelCheckout)
+        .mockResolvedValueOnce(channelCheckout);
+      (prisma.checkoutStepState.findMany as jest.Mock).mockResolvedValue([
+        { checkoutId: 'checkout-1', step: 'EMAIL', status: 'COMPLETED' },
+        { checkoutId: 'checkout-1', step: 'SHIPPING_ADDRESS', status: 'COMPLETED' },
+        { checkoutId: 'checkout-1', step: 'SHIPPING_METHOD', status: 'COMPLETED' },
+      ]);
+      (variantPrices.resolvePrice as jest.Mock).mockResolvedValue({ amount: 2500 });
+      (prisma.taxCategory.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.warehouse.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.checkout.update as jest.Mock).mockResolvedValue({});
+      (prisma.checkout.findUniqueOrThrow as jest.Mock).mockResolvedValue({
+        ...channelCheckout,
+        subtotal: 2500,
+        status: 'TOTALS_FINALIZED',
+      });
+
+      await service.finalizeTotals('checkout-1');
+
+      expect(variantPrices.resolvePrice).toHaveBeenCalledWith(
+        'variant-1',
+        undefined,
+        undefined,
+        'ch-1',
       );
     });
 

@@ -20,6 +20,7 @@ export interface TokenVerifier {
     type: string;
     roles?: string[];
     permissions?: string[];
+    salesChannelId?: string | null;
   };
 }
 
@@ -65,6 +66,7 @@ export class AuthGuard implements CanActivate {
           type: payload.type,
           roles: payload.roles ?? [],
           permissions: payload.permissions ?? [],
+          salesChannelId: payload.salesChannelId ?? null,
         };
       } catch {
         if (!isPublic) {

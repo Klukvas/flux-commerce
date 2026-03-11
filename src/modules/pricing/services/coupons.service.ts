@@ -64,7 +64,7 @@ export class CouponsService {
     });
   }
 
-  async validateCoupon(code: string, orderAmount?: number): Promise<Coupon> {
+  async validateCoupon(code: string, orderAmount?: number, channelId?: string): Promise<Coupon> {
     const coupon = await this.prisma.coupon.findUnique({
       where: { code },
       include: { discount: true },
@@ -82,6 +82,7 @@ export class CouponsService {
       coupon as unknown as {
         discount: {
           readonly isActive: boolean;
+          readonly salesChannelId: string | null;
           readonly startsAt: Date | null;
           readonly endsAt: Date | null;
           readonly minimumOrderAmount: number | null;
@@ -92,6 +93,13 @@ export class CouponsService {
 
     if (!discount.isActive || discount.deletedAt !== null) {
       throw new CouponError('Associated discount is not active', 'INVALID');
+    }
+
+    // Channel scope check: discount scoped to a channel must match the requesting channel
+    if (discount.salesChannelId !== null) {
+      if (!channelId || discount.salesChannelId !== channelId) {
+        throw new CouponError('Coupon is not available for this channel', 'INVALID');
+      }
     }
 
     const now = new Date();

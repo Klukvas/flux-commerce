@@ -2,8 +2,11 @@ import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
 import { OrderStatus } from '@prisma/client';
 import { Roles } from '../../../common/decorators/roles.decorator.js';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator.js';
+import { CurrentChannel } from '../../../common/decorators/current-channel.decorator.js';
+import type { CachedChannelData } from '../../../common/graphql/gql-context.type.js';
 import { OrderStateError } from '../../../common/errors/order-state.error.js';
 import { encodeCursor } from '../../../common/graphql/cursor-page-info.type.js';
+import { getEffectiveChannelId } from '../../../common/utils/channel-scope.js';
 import { OrderModel } from '../models/order.model.js';
 import { OrderConnection } from '../models/order-connection.model.js';
 import '../models/order-enums.js';
@@ -22,8 +25,9 @@ export class OrdersResolver {
   async order(
     @Args('id') id: string,
     @CurrentUser() user: { id: string },
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<OrderModel | null> {
-    const order = await this.ordersService.findById(id);
+    const order = await this.ordersService.findById(id, channel?.id);
     if (order && (order as { customerId?: string }).customerId !== user.id) {
       return null; // Don't reveal orders belonging to other users
     }
@@ -36,9 +40,16 @@ export class OrdersResolver {
     @Args('first', { type: () => Int, nullable: true, defaultValue: 20 }) first?: number,
     @Args('after', { nullable: true }) after?: string,
     @Args('status', { type: () => OrderStatus, nullable: true }) status?: OrderStatus,
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<OrderConnection> {
     const clampedFirst = Math.min(first ?? 20, 100);
-    const result = await this.ordersService.findByCustomer(user.id, clampedFirst, after, status);
+    const result = await this.ordersService.findByCustomer(
+      user.id,
+      clampedFirst,
+      after,
+      status,
+      channel?.id,
+    );
 
     return {
       edges: result.orders.map((order) => ({
@@ -56,15 +67,34 @@ export class OrdersResolver {
   }
 
   @Roles('admin', 'superadmin')
+  @Query(() => OrderModel, { nullable: true })
+  async adminOrder(
+    @Args('id') id: string,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<OrderModel | null> {
+    const channelId = getEffectiveChannelId(user, channel?.id);
+    const order = await this.ordersService.findById(id, channelId);
+    return order as OrderModel | null;
+  }
+
+  @Roles('admin', 'superadmin')
   @Query(() => OrderConnection)
-  async adminOrders(@Args('input') input: ListOrdersInput): Promise<OrderConnection> {
+  async adminOrders(
+    @Args('input') input: ListOrdersInput,
+    @CurrentUser() user?: { salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
+  ): Promise<OrderConnection> {
     const clampedFirst = Math.min(input.first ?? 20, 100);
+    const channelId = getEffectiveChannelId(user, channel?.id);
     const result = await this.ordersService.adminList(
       clampedFirst,
       input.after,
       input.status,
       input.dateFrom,
       input.dateTo,
+      channelId,
+      input.search,
     );
 
     return {
@@ -88,7 +118,8 @@ export class OrdersResolver {
   @Mutation(() => CancelOrderPayload)
   async cancelOrder(
     @Args('input') input: CancelOrderInput,
-    @CurrentUser() user: { id?: string; email?: string },
+    @CurrentUser() user: { id?: string; email?: string; salesChannelId?: string | null },
+    @CurrentChannel() channel?: CachedChannelData,
   ): Promise<typeof CancelOrderPayload> {
     const validation = cancelOrderSchema.safeParse(input);
     if (!validation.success) {
@@ -102,11 +133,14 @@ export class OrdersResolver {
       };
     }
 
+    const channelId = getEffectiveChannelId(user, channel?.id);
+
     try {
       const order = await this.ordersService.cancel(
         validation.data.orderId,
         validation.data.reason,
         user.email,
+        channelId,
       );
       return { order: order as unknown as OrderModel } as typeof CancelOrderPayload;
     } catch (error) {

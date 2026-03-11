@@ -4,6 +4,12 @@ import { CreateShippingZoneInput } from './create-shipping-zone.input';
 import { CreateShippingMethodInput } from './create-shipping-method.input';
 import { CreateShippingRateInput } from './create-shipping-rate.input';
 import { FulfillmentItemInput, CreateFulfillmentInput } from './create-fulfillment.input';
+import {
+  SearchCitiesInput,
+  SearchWarehousesInput,
+  GetCarrierRatesInput,
+  CreateShipmentInput,
+} from './carrier-inputs';
 
 const INPUT_TYPES: Function[] = [
   CreateShippingZoneInput,
@@ -11,6 +17,10 @@ const INPUT_TYPES: Function[] = [
   CreateShippingRateInput,
   FulfillmentItemInput,
   CreateFulfillmentInput,
+  SearchCitiesInput,
+  SearchWarehousesInput,
+  GetCarrierRatesInput,
+  CreateShipmentInput,
 ];
 
 describe('Shipping DTO classes', () => {

@@ -11,10 +11,14 @@ export class CreatePaymentIntentInput {
 
   @Field(() => String)
   currencyCode!: string;
+
+  @Field(() => String, { nullable: true })
+  provider?: string;
 }
 
 export const createPaymentIntentSchema = z.object({
   orderId: z.string().uuid(),
   amount: z.number().int().positive(),
   currencyCode: z.string().length(3).toUpperCase(),
+  provider: z.enum(['stripe', 'monobank']).default('stripe'),
 });

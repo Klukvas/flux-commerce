@@ -52,6 +52,37 @@ export const CreateCurrencyPayload = createUnionType({
   },
 });
 
+@ObjectType()
+export class UpdateCurrencySuccess {
+  @Field(() => CurrencyModel)
+  currency!: CurrencyModel;
+}
+
+@ObjectType()
+export class DeleteCurrencySuccess {
+  @Field(() => Boolean)
+  success!: boolean;
+}
+
+export const UpdateCurrencyPayload = createUnionType({
+  name: 'UpdateCurrencyPayload',
+  types: () => [UpdateCurrencySuccess, GqlValidationError, GqlNotFoundError] as const,
+  resolveType(value: { currency?: unknown; fields?: unknown[]; entity?: string }) {
+    if ('currency' in value) return UpdateCurrencySuccess;
+    if ('fields' in value) return GqlValidationError;
+    return GqlNotFoundError;
+  },
+});
+
+export const DeleteCurrencyPayload = createUnionType({
+  name: 'DeleteCurrencyPayload',
+  types: () => [DeleteCurrencySuccess, GqlNotFoundError] as const,
+  resolveType(value: { success?: boolean; entity?: string }) {
+    if ('success' in value) return DeleteCurrencySuccess;
+    return GqlNotFoundError;
+  },
+});
+
 // ── PriceList Payloads ────────────────────────────────────
 
 @ObjectType()

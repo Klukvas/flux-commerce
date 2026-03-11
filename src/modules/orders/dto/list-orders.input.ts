@@ -13,6 +13,9 @@ export class ListOrdersInput {
   @Field(() => OrderStatus, { nullable: true })
   status?: OrderStatus;
 
+  @Field(() => String, { nullable: true })
+  search?: string;
+
   @Field(() => Date, { nullable: true })
   dateFrom?: Date;
 

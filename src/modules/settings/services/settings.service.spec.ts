@@ -22,9 +22,10 @@ describe('SettingsService', () => {
   beforeEach(() => {
     prisma = {
       storeSettings: {
-        findUnique: jest.fn(),
+        findFirst: jest.fn(),
         findMany: jest.fn(),
-        upsert: jest.fn(),
+        update: jest.fn(),
+        create: jest.fn(),
         deleteMany: jest.fn(),
       },
     } as unknown as jest.Mocked<PrismaService>;
@@ -56,15 +57,18 @@ describe('SettingsService', () => {
           isPublic: true,
         }),
       );
-      expect(prisma.storeSettings.findUnique).not.toHaveBeenCalled();
+      expect(prisma.storeSettings.findFirst).not.toHaveBeenCalled();
     });
 
     it('should query DB and cache if not in Redis', async () => {
       redis.get.mockResolvedValue(null);
-      (prisma.storeSettings.findUnique as jest.Mock).mockResolvedValue(mockSetting);
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(mockSetting);
 
       const result = await service.get('store.name');
       expect(result).toEqual(mockSetting);
+      expect(prisma.storeSettings.findFirst).toHaveBeenCalledWith({
+        where: { key: 'store.name', salesChannelId: null },
+      });
       expect(redis.set).toHaveBeenCalledWith(
         'settings:store.name',
         JSON.stringify(mockSetting),
@@ -75,7 +79,7 @@ describe('SettingsService', () => {
 
     it('should return null for missing key', async () => {
       redis.get.mockResolvedValue(null);
-      (prisma.storeSettings.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(null);
 
       const result = await service.get('missing.key');
       expect(result).toBeNull();
@@ -97,15 +101,41 @@ describe('SettingsService', () => {
   });
 
   describe('set', () => {
-    it('should upsert, invalidate cache, and emit event', async () => {
-      (prisma.storeSettings.upsert as jest.Mock).mockResolvedValue(mockSetting);
+    it('should create, invalidate cache, and emit event when no existing setting', async () => {
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.storeSettings.create as jest.Mock).mockResolvedValue(mockSetting);
 
       const result = await service.set('store.name', 'New Store', 'store', true);
       expect(result).toEqual(mockSetting);
+      expect(prisma.storeSettings.findFirst).toHaveBeenCalledWith({
+        where: { key: 'store.name', salesChannelId: null },
+      });
+      expect(prisma.storeSettings.create).toHaveBeenCalledWith({
+        data: { key: 'store.name', value: 'New Store', group: 'store', isPublic: true, salesChannelId: null },
+      });
       expect(redis.del).toHaveBeenCalledWith('settings:store.name');
       expect(events.emit).toHaveBeenCalledWith('settings.updated', {
         key: 'store.name',
         value: 'New Store',
+        channelId: undefined,
+      });
+    });
+
+    it('should update, invalidate cache, and emit event when existing setting found', async () => {
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(mockSetting);
+      (prisma.storeSettings.update as jest.Mock).mockResolvedValue(mockSetting);
+
+      const result = await service.set('store.name', 'New Store', 'store', true);
+      expect(result).toEqual(mockSetting);
+      expect(prisma.storeSettings.update).toHaveBeenCalledWith({
+        where: { id: mockSetting.id },
+        data: { value: 'New Store', group: 'store', isPublic: true },
+      });
+      expect(redis.del).toHaveBeenCalledWith('settings:store.name');
+      expect(events.emit).toHaveBeenCalledWith('settings.updated', {
+        key: 'store.name',
+        value: 'New Store',
+        channelId: undefined,
       });
     });
   });
@@ -114,12 +144,13 @@ describe('SettingsService', () => {
     it('should delete setting and invalidate cache', async () => {
       await service.delete('store.name');
       expect(prisma.storeSettings.deleteMany).toHaveBeenCalledWith({
-        where: { key: 'store.name' },
+        where: { key: 'store.name', salesChannelId: null },
       });
       expect(redis.del).toHaveBeenCalledWith('settings:store.name');
       expect(events.emit).toHaveBeenCalledWith('settings.updated', {
         key: 'store.name',
         value: null,
+        channelId: undefined,
       });
     });
   });
@@ -170,6 +201,7 @@ describe('SettingsService', () => {
 
       expect(result).toEqual([mockSetting]);
       expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        where: {},
         take: 100,
         orderBy: { key: 'asc' },
       });
@@ -181,6 +213,7 @@ describe('SettingsService', () => {
       await service.getAll(200);
 
       expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        where: {},
         take: 100,
         orderBy: { key: 'asc' },
       });
@@ -192,22 +225,25 @@ describe('SettingsService', () => {
       await service.getAll(25);
 
       expect(prisma.storeSettings.findMany).toHaveBeenCalledWith({
+        where: {},
         take: 25,
         orderBy: { key: 'asc' },
       });
     });
   });
 
-  describe('set', () => {
+  describe('set - default parameters', () => {
     it('should use default group and isPublic when not provided', async () => {
-      (prisma.storeSettings.upsert as jest.Mock).mockResolvedValue(mockSetting);
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.storeSettings.create as jest.Mock).mockResolvedValue(mockSetting);
 
       await service.set('store.name', 'Value');
 
-      expect(prisma.storeSettings.upsert).toHaveBeenCalledWith({
-        where: { key: 'store.name' },
-        create: { key: 'store.name', value: 'Value', group: 'general', isPublic: false },
-        update: { value: 'Value', group: 'general', isPublic: false },
+      expect(prisma.storeSettings.findFirst).toHaveBeenCalledWith({
+        where: { key: 'store.name', salesChannelId: null },
+      });
+      expect(prisma.storeSettings.create).toHaveBeenCalledWith({
+        data: { key: 'store.name', value: 'Value', group: 'general', isPublic: false, salesChannelId: null },
       });
     });
   });
@@ -215,7 +251,7 @@ describe('SettingsService', () => {
   describe('get - not cached, not in DB', () => {
     it('should not cache when setting is not found in DB', async () => {
       redis.get.mockResolvedValue(null);
-      (prisma.storeSettings.findUnique as jest.Mock).mockResolvedValue(null);
+      (prisma.storeSettings.findFirst as jest.Mock).mockResolvedValue(null);
 
       await service.get('missing.key');
 

@@ -77,29 +77,36 @@ export class VariantPricesService {
     variantId: string,
     priceListId?: string,
     currencyCode?: string,
+    channelId?: string,
   ): Promise<VariantPrice | null> {
     const currencyFilter = currencyCode ? { currencyCode } : {};
 
-    // If priceListId provided, try to find price for that list first
+    // 1. If explicit priceListId provided, try that first
     if (priceListId) {
       const listPrice = await this.prisma.variantPrice.findFirst({
-        where: {
-          variantId,
-          priceListId,
-          ...currencyFilter,
-        },
+        where: { variantId, priceListId, ...currencyFilter },
       });
-
       if (listPrice) return listPrice;
     }
 
-    // Fallback to default price (priceListId = null)
+    // 2. If channelId provided, try channel's default price list
+    if (channelId && !priceListId) {
+      const channel = await this.prisma.salesChannel.findUnique({
+        where: { id: channelId },
+        select: { defaultPriceListId: true },
+      });
+
+      if (channel?.defaultPriceListId) {
+        const channelPrice = await this.prisma.variantPrice.findFirst({
+          where: { variantId, priceListId: channel.defaultPriceListId, ...currencyFilter },
+        });
+        if (channelPrice) return channelPrice;
+      }
+    }
+
+    // 3. Fallback to default price (priceListId = null)
     return this.prisma.variantPrice.findFirst({
-      where: {
-        variantId,
-        priceListId: null,
-        ...currencyFilter,
-      },
+      where: { variantId, priceListId: null, ...currencyFilter },
     });
   }
 }

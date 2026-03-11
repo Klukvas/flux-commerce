@@ -87,6 +87,26 @@ export class StorageService {
     }
   }
 
+  async headObject(
+    key: string,
+  ): Promise<{ contentLength: number; contentType: string | undefined } | null> {
+    const safeKey = this.sanitizeKey(key);
+    try {
+      const result = await this.s3.send(
+        new HeadObjectCommand({
+          Bucket: this.bucket,
+          Key: safeKey,
+        }),
+      );
+      return {
+        contentLength: result.ContentLength ?? 0,
+        contentType: result.ContentType,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   async delete(key: string): Promise<void> {
     const safeKey = this.sanitizeKey(key);
     await this.s3.send(

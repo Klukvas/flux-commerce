@@ -1,4 +1,5 @@
 import { AttributeDefinitionsService } from './attribute-definitions.service';
+import { AttributeCacheService } from './attribute-cache.service';
 import { NotFoundError } from '../../../common/errors/not-found.error';
 import { ValidationError } from '../../../common/errors/validation.error';
 import { Prisma } from '@prisma/client';
@@ -7,6 +8,7 @@ import { PrismaService } from '../../../common/database/prisma.service';
 describe('AttributeDefinitionsService', () => {
   let service: AttributeDefinitionsService;
   let prisma: jest.Mocked<PrismaService>;
+  let attributeCache: jest.Mocked<AttributeCacheService>;
 
   const mockDefinition = {
     id: 'def-1',
@@ -47,7 +49,16 @@ describe('AttributeDefinitionsService', () => {
       },
     } as unknown as jest.Mocked<PrismaService>;
 
-    service = new AttributeDefinitionsService(prisma);
+    attributeCache = {
+      getList: jest.fn().mockResolvedValue(null),
+      setList: jest.fn().mockResolvedValue(undefined),
+      getById: jest.fn().mockResolvedValue(null),
+      getBySlug: jest.fn().mockResolvedValue(null),
+      setOne: jest.fn().mockResolvedValue(undefined),
+      invalidateAll: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<AttributeCacheService>;
+
+    service = new AttributeDefinitionsService(prisma, attributeCache);
   });
 
   describe('findAll', () => {
@@ -79,6 +90,26 @@ describe('AttributeDefinitionsService', () => {
         expect.objectContaining({ take: 100 }),
       );
     });
+
+    it('should return cached list on cache hit', async () => {
+      const cachedResult = { definitions: [mockDefinition], total: 1 };
+      (attributeCache.getList as jest.Mock).mockResolvedValue(cachedResult);
+
+      const result = await service.findAll(1, 20);
+      expect(result).toEqual(cachedResult);
+      expect(prisma.attributeDefinition.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.attributeDefinition.findMany as jest.Mock).mockResolvedValue([mockDefinition]);
+      (prisma.attributeDefinition.count as jest.Mock).mockResolvedValue(1);
+
+      await service.findAll(1, 20);
+      expect(attributeCache.setList).toHaveBeenCalledWith(1, 20, {
+        definitions: [mockDefinition],
+        total: 1,
+      });
+    });
   });
 
   describe('findById', () => {
@@ -94,6 +125,21 @@ describe('AttributeDefinitionsService', () => {
 
       const result = await service.findById('missing');
       expect(result).toBeNull();
+    });
+
+    it('should return cached definition on cache hit', async () => {
+      (attributeCache.getById as jest.Mock).mockResolvedValue(mockDefinition);
+
+      const result = await service.findById('def-1');
+      expect(result).toEqual(mockDefinition);
+      expect(prisma.attributeDefinition.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.attributeDefinition.findUnique as jest.Mock).mockResolvedValue(mockDefinition);
+
+      await service.findById('def-1');
+      expect(attributeCache.setOne).toHaveBeenCalledWith('def-1', 'color', mockDefinition);
     });
   });
 
@@ -145,6 +191,13 @@ describe('AttributeDefinitionsService', () => {
     it('should throw ValidationError when name produces empty slug', async () => {
       await expect(service.create({ name: '---', type: 'TEXT' })).rejects.toThrow(ValidationError);
     });
+
+    it('should invalidate cache after create', async () => {
+      (prisma.attributeDefinition.create as jest.Mock).mockResolvedValue(mockDefinition);
+
+      await service.create({ name: 'Color', type: 'SELECT' });
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
+    });
   });
 
   describe('update', () => {
@@ -164,6 +217,14 @@ describe('AttributeDefinitionsService', () => {
 
       const result = await service.update('missing', { name: 'test' });
       expect(result).toBeNull();
+    });
+
+    it('should invalidate cache after update', async () => {
+      (prisma.attributeDefinition.findUnique as jest.Mock).mockResolvedValue(mockDefinition);
+      (prisma.attributeDefinition.update as jest.Mock).mockResolvedValue(mockDefinition);
+
+      await service.update('def-1', { name: 'Updated' });
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
     });
   });
 
@@ -199,6 +260,16 @@ describe('AttributeDefinitionsService', () => {
 
       const result = await service.delete('missing');
       expect(result).toBe(false);
+    });
+
+    it('should invalidate cache after delete', async () => {
+      (prisma.attributeDefinition.findUnique as jest.Mock).mockResolvedValue(mockDefinition);
+      (prisma.productAttributeValue.count as jest.Mock).mockResolvedValue(0);
+      (prisma.variantAttributeValue.count as jest.Mock).mockResolvedValue(0);
+      (prisma.attributeDefinition.delete as jest.Mock).mockResolvedValue(mockDefinition);
+
+      await service.delete('def-1');
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
     });
   });
 
@@ -248,6 +319,20 @@ describe('AttributeDefinitionsService', () => {
         ValidationError,
       );
     });
+
+    it('should invalidate cache after createOption', async () => {
+      (prisma.attributeDefinition.findUnique as jest.Mock).mockResolvedValue(mockDefinition);
+      (prisma.attributeOption.create as jest.Mock).mockResolvedValue({
+        id: 'opt-2',
+        attributeDefinitionId: 'def-1',
+        label: 'Blue',
+        value: 'blue',
+        position: 1,
+      });
+
+      await service.createOption('def-1', { label: 'Blue', value: 'blue' });
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
+    });
   });
 
   describe('updateOption', () => {
@@ -274,6 +359,21 @@ describe('AttributeDefinitionsService', () => {
 
       const result = await service.updateOption('missing', { label: 'test' });
       expect(result).toBeNull();
+    });
+
+    it('should invalidate cache after updateOption', async () => {
+      const existingOption = {
+        id: 'opt-1',
+        label: 'Red',
+        value: 'red',
+        position: 0,
+        attributeDefinitionId: 'def-1',
+      };
+      (prisma.attributeOption.findUnique as jest.Mock).mockResolvedValue(existingOption);
+      (prisma.attributeOption.update as jest.Mock).mockResolvedValue(existingOption);
+
+      await service.updateOption('opt-1', { label: 'Dark Red' });
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
     });
   });
 
@@ -341,6 +441,16 @@ describe('AttributeDefinitionsService', () => {
           value: { equals: 'red' },
         },
       });
+    });
+
+    it('should invalidate cache after deleteOption', async () => {
+      (prisma.attributeOption.findUnique as jest.Mock).mockResolvedValue(existingOption);
+      (prisma.productAttributeValue.count as jest.Mock).mockResolvedValue(0);
+      (prisma.variantAttributeValue.count as jest.Mock).mockResolvedValue(0);
+      (prisma.attributeOption.delete as jest.Mock).mockResolvedValue(existingOption);
+
+      await service.deleteOption('opt-1');
+      expect(attributeCache.invalidateAll).toHaveBeenCalled();
     });
   });
 });

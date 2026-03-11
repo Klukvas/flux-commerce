@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../../../common/database/prisma.service.js';
+import { CategoryCacheService } from './category-cache.service.js';
 import { slugify } from '../../../common/utils/slugify.js';
 import type { Category } from '@prisma/client';
 
@@ -26,47 +28,100 @@ const INCLUDE_CHILDREN = {
   children: {
     where: { deletedAt: null },
     orderBy: { position: 'asc' as const },
+    include: {
+      _count: { select: { products: { where: { product: { deletedAt: null } } } } },
+    },
   },
+} as const;
+
+const INCLUDE_PRODUCT_COUNT = {
+  _count: { select: { products: { where: { product: { deletedAt: null } } } } },
 } as const;
 
 @Injectable()
 export class CategoriesService {
   private readonly logger = new Logger(CategoriesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly categoryCache: CategoryCacheService,
+  ) {}
 
-  async findAll(parentId?: string): Promise<Category[]> {
-    return this.prisma.category.findMany({
+  async findAll(parentId?: string, channelId?: string): Promise<Category[]> {
+    const treePart = parentId ?? 'root';
+    const cacheKey = channelId ? `${channelId}:${treePart}` : treePart;
+    const cached = await this.categoryCache.getTree(cacheKey);
+    if (cached) return cached as Category[];
+
+    const channelFilter = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    const categories = await this.prisma.category.findMany({
       where: {
         deletedAt: null,
         parentId: parentId ?? null,
+        ...channelFilter,
       },
       orderBy: { position: 'asc' },
-      include: INCLUDE_CHILDREN,
+      include: { ...INCLUDE_CHILDREN, ...INCLUDE_PRODUCT_COUNT },
     });
+
+    await this.categoryCache.setTree(cacheKey, categories);
+    return categories;
   }
 
-  async findBySlug(slug: string): Promise<Category | null> {
-    return this.prisma.category.findFirst({
-      where: { slug, deletedAt: null },
+  async findBySlug(slug: string, channelId?: string): Promise<Category | null> {
+    const cacheSlug = channelId ? `${channelId}:${slug}` : slug;
+    const cached = await this.categoryCache.getBySlug(cacheSlug);
+    if (cached) return cached as Category;
+
+    const channelFilter = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    const category = await this.prisma.category.findFirst({
+      where: { slug, deletedAt: null, ...channelFilter },
       include: {
         ...INCLUDE_CHILDREN,
+        ...INCLUDE_PRODUCT_COUNT,
         parent: true,
       },
     });
+
+    if (category) {
+      await this.categoryCache.setOne(category.id, cacheSlug, category);
+    }
+
+    return category;
   }
 
-  async findById(id: string): Promise<Category | null> {
-    return this.prisma.category.findFirst({
-      where: { id, deletedAt: null },
+  async findById(id: string, channelId?: string): Promise<Category | null> {
+    const cacheId = channelId ? `${channelId}:${id}` : id;
+    const cached = await this.categoryCache.getById(cacheId);
+    if (cached) return cached as Category;
+
+    const channelFilter = channelId
+      ? { salesChannels: { some: { salesChannelId: channelId } } }
+      : {};
+
+    const category = await this.prisma.category.findFirst({
+      where: { id, deletedAt: null, ...channelFilter },
       include: {
         ...INCLUDE_CHILDREN,
+        ...INCLUDE_PRODUCT_COUNT,
         parent: true,
       },
     });
+
+    if (category) {
+      await this.categoryCache.setOne(cacheId, category.slug, category);
+    }
+
+    return category;
   }
 
-  async create(input: CreateCategoryInput): Promise<Category> {
+  async create(input: CreateCategoryInput, channelId?: string): Promise<Category> {
     const slug = input.slug ?? slugify(input.name);
 
     if (input.parentId) {
@@ -78,28 +133,48 @@ export class CategoriesService {
       }
     }
 
-    const category = await this.prisma.category.create({
-      data: {
-        slug,
-        name: input.name,
-        description: input.description,
-        parentId: input.parentId,
-        position: input.position ?? 0,
-        metaTitle: input.metaTitle,
-        metaDescription: input.metaDescription,
-      },
-      include: INCLUDE_CHILDREN,
+    const category = await this.prisma.$transaction(async (tx) => {
+      const cat = await tx.category.create({
+        data: {
+          slug,
+          name: input.name,
+          description: input.description,
+          parentId: input.parentId,
+          position: input.position ?? 0,
+          metaTitle: input.metaTitle,
+          metaDescription: input.metaDescription,
+        },
+        include: { ...INCLUDE_CHILDREN, ...INCLUDE_PRODUCT_COUNT },
+      });
+
+      // Auto-assign to seller's channel
+      if (channelId) {
+        await tx.categorySalesChannel.create({
+          data: { categoryId: cat.id, salesChannelId: channelId },
+        });
+      }
+
+      return cat;
     });
 
+    await this.categoryCache.invalidateAll();
     this.logger.log(`Created category: ${category.name} (${category.slug})`);
     return category;
   }
 
-  async update(id: string, input: UpdateCategoryInput): Promise<Category | null> {
+  async update(
+    id: string,
+    input: UpdateCategoryInput,
+    channelId?: string,
+  ): Promise<Category | null> {
     const existing = await this.prisma.category.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return null;
+
+    if (channelId) {
+      await this.assertCategoryInChannel(id, channelId);
+    }
 
     if (input.parentId !== undefined && input.parentId !== null) {
       if (input.parentId === id) {
@@ -124,7 +199,7 @@ export class CategoriesService {
       }
     }
 
-    return this.prisma.category.update({
+    const category = await this.prisma.category.update({
       where: { id },
       data: {
         ...(input.name !== undefined && { name: input.name }),
@@ -134,15 +209,22 @@ export class CategoriesService {
         ...(input.metaTitle !== undefined && { metaTitle: input.metaTitle }),
         ...(input.metaDescription !== undefined && { metaDescription: input.metaDescription }),
       },
-      include: INCLUDE_CHILDREN,
+      include: { ...INCLUDE_CHILDREN, ...INCLUDE_PRODUCT_COUNT },
     });
+
+    await this.categoryCache.invalidateAll();
+    return category;
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(id: string, channelId?: string): Promise<boolean> {
     const existing = await this.prisma.category.findFirst({
       where: { id, deletedAt: null },
     });
     if (!existing) return false;
+
+    if (channelId) {
+      await this.assertCategoryInChannel(id, channelId);
+    }
 
     const childCount = await this.prisma.category.count({
       where: { parentId: id, deletedAt: null },
@@ -156,8 +238,17 @@ export class CategoriesService {
       data: { deletedAt: new Date() },
     });
 
+    await this.categoryCache.invalidateAll();
     this.logger.log(`Deleted category: ${existing.name}`);
     return true;
+  }
+  private async assertCategoryInChannel(categoryId: string, channelId: string): Promise<void> {
+    const link = await this.prisma.categorySalesChannel.findFirst({
+      where: { categoryId, salesChannelId: channelId },
+    });
+    if (!link) {
+      throw new ForbiddenException('Access denied: category does not belong to your channel');
+    }
   }
 }
 

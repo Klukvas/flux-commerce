@@ -7,6 +7,7 @@ export interface CreateDiscountData {
   readonly type: 'PERCENTAGE' | 'FIXED_AMOUNT' | 'FREE_SHIPPING';
   readonly value: number;
   readonly scope?: 'ORDER' | 'PRODUCT' | 'SHIPPING';
+  readonly salesChannelId?: string;
   readonly minimumOrderAmount?: number;
   readonly maximumDiscountAmount?: number;
   readonly startsAt?: Date;
@@ -34,11 +35,12 @@ export class DiscountsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(includeInactive?: boolean): Promise<Discount[]> {
+  async findAll(includeInactive?: boolean, channelId?: string): Promise<Discount[]> {
     return this.prisma.discount.findMany({
       where: {
         deletedAt: null,
         ...(includeInactive ? {} : { isActive: true }),
+        ...(channelId ? { OR: [{ salesChannelId: channelId }, { salesChannelId: null }] } : {}),
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -57,6 +59,7 @@ export class DiscountsService {
         type: input.type,
         value: input.value,
         scope: input.scope ?? 'ORDER',
+        salesChannelId: input.salesChannelId,
         minimumOrderAmount: input.minimumOrderAmount,
         maximumDiscountAmount: input.maximumDiscountAmount,
         startsAt: input.startsAt,

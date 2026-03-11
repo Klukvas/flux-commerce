@@ -1,9 +1,11 @@
 import { CategoriesService, CatalogError } from './categories.service';
+import { CategoryCacheService } from './category-cache.service';
 import { PrismaService } from '../../../common/database/prisma.service';
 
 describe('CategoriesService', () => {
   let service: CategoriesService;
   let prisma: jest.Mocked<PrismaService>;
+  let categoryCache: jest.Mocked<CategoryCacheService>;
 
   const mockCategory = {
     id: 'cat-1',
@@ -29,9 +31,19 @@ describe('CategoriesService', () => {
         update: jest.fn(),
         count: jest.fn(),
       },
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
     } as unknown as jest.Mocked<PrismaService>;
 
-    service = new CategoriesService(prisma);
+    categoryCache = {
+      getTree: jest.fn().mockResolvedValue(null),
+      setTree: jest.fn().mockResolvedValue(undefined),
+      getById: jest.fn().mockResolvedValue(null),
+      getBySlug: jest.fn().mockResolvedValue(null),
+      setOne: jest.fn().mockResolvedValue(undefined),
+      invalidateAll: jest.fn().mockResolvedValue(undefined),
+    } as unknown as jest.Mocked<CategoryCacheService>;
+
+    service = new CategoriesService(prisma, categoryCache);
   });
 
   describe('findAll', () => {
@@ -57,6 +69,50 @@ describe('CategoriesService', () => {
         }),
       );
     });
+
+    it('should return cached categories on cache hit', async () => {
+      (categoryCache.getTree as jest.Mock).mockResolvedValue([mockCategory]);
+
+      const result = await service.findAll();
+      expect(result).toEqual([mockCategory]);
+      expect(prisma.category.findMany).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.category.findMany as jest.Mock).mockResolvedValue([mockCategory]);
+
+      await service.findAll();
+      expect(categoryCache.setTree).toHaveBeenCalledWith('root', [mockCategory]);
+    });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.category.findMany as jest.Mock).mockResolvedValue([mockCategory]);
+
+      await service.findAll(undefined, 'ch-1');
+      expect(prisma.category.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should omit channel filter when channelId is not provided', async () => {
+      (prisma.category.findMany as jest.Mock).mockResolvedValue([mockCategory]);
+
+      await service.findAll();
+      const callArg = (prisma.category.findMany as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('salesChannels');
+    });
+
+    it('should use channelId-prefixed cache key when channelId provided', async () => {
+      (prisma.category.findMany as jest.Mock).mockResolvedValue([mockCategory]);
+
+      await service.findAll(undefined, 'ch-1');
+      expect(categoryCache.getTree).toHaveBeenCalledWith('ch-1:root');
+      expect(categoryCache.setTree).toHaveBeenCalledWith('ch-1:root', [mockCategory]);
+    });
   });
 
   describe('findBySlug', () => {
@@ -76,6 +132,50 @@ describe('CategoriesService', () => {
       const result = await service.findBySlug('missing');
       expect(result).toBeNull();
     });
+
+    it('should return cached category on cache hit', async () => {
+      (categoryCache.getBySlug as jest.Mock).mockResolvedValue(mockCategory);
+
+      const result = await service.findBySlug('clothing');
+      expect(result).toEqual(mockCategory);
+      expect(prisma.category.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findBySlug('clothing');
+      expect(categoryCache.setOne).toHaveBeenCalledWith('cat-1', 'clothing', mockCategory);
+    });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findBySlug('clothing', 'ch-1');
+      expect(prisma.category.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should omit channel filter when channelId is not provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findBySlug('clothing');
+      const callArg = (prisma.category.findFirst as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('salesChannels');
+    });
+
+    it('should use channelId-prefixed cache key when channelId provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findBySlug('clothing', 'ch-1');
+      expect(categoryCache.getBySlug).toHaveBeenCalledWith('ch-1:clothing');
+      expect(categoryCache.setOne).toHaveBeenCalledWith('cat-1', 'ch-1:clothing', mockCategory);
+    });
   });
 
   describe('findById', () => {
@@ -94,6 +194,50 @@ describe('CategoriesService', () => {
       (prisma.category.findFirst as jest.Mock).mockResolvedValue(null);
       const result = await service.findById('missing');
       expect(result).toBeNull();
+    });
+
+    it('should return cached category on cache hit', async () => {
+      (categoryCache.getById as jest.Mock).mockResolvedValue(mockCategory);
+
+      const result = await service.findById('cat-1');
+      expect(result).toEqual(mockCategory);
+      expect(prisma.category.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('should populate cache on cache miss', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findById('cat-1');
+      expect(categoryCache.setOne).toHaveBeenCalledWith('cat-1', 'clothing', mockCategory);
+    });
+
+    it('should include channel filter when channelId provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findById('cat-1', 'ch-1');
+      expect(prisma.category.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            salesChannels: { some: { salesChannelId: 'ch-1' } },
+          }),
+        }),
+      );
+    });
+
+    it('should omit channel filter when channelId is not provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findById('cat-1');
+      const callArg = (prisma.category.findFirst as jest.Mock).mock.calls[0][0];
+      expect(callArg.where).not.toHaveProperty('salesChannels');
+    });
+
+    it('should use channelId-prefixed cache key when channelId provided', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.findById('cat-1', 'ch-1');
+      expect(categoryCache.getById).toHaveBeenCalledWith('ch-1:cat-1');
+      expect(categoryCache.setOne).toHaveBeenCalledWith('ch-1:cat-1', 'clothing', mockCategory);
     });
   });
 
@@ -116,6 +260,13 @@ describe('CategoriesService', () => {
       await expect(service.create({ name: 'Sub', parentId: 'missing' })).rejects.toThrow(
         CatalogError,
       );
+    });
+
+    it('should invalidate cache after create', async () => {
+      (prisma.category.create as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.create({ name: 'Clothing' });
+      expect(categoryCache.invalidateAll).toHaveBeenCalled();
     });
   });
 
@@ -163,6 +314,14 @@ describe('CategoriesService', () => {
         'Parent category not found',
       );
     });
+
+    it('should invalidate cache after update', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+      (prisma.category.update as jest.Mock).mockResolvedValue(mockCategory);
+
+      await service.update('cat-1', { name: 'Updated' });
+      expect(categoryCache.invalidateAll).toHaveBeenCalled();
+    });
   });
 
   describe('delete', () => {
@@ -190,6 +349,18 @@ describe('CategoriesService', () => {
 
       const result = await service.delete('missing');
       expect(result).toBe(false);
+    });
+
+    it('should invalidate cache after delete', async () => {
+      (prisma.category.findFirst as jest.Mock).mockResolvedValue(mockCategory);
+      (prisma.category.count as jest.Mock).mockResolvedValue(0);
+      (prisma.category.update as jest.Mock).mockResolvedValue({
+        ...mockCategory,
+        deletedAt: new Date(),
+      });
+
+      await service.delete('cat-1');
+      expect(categoryCache.invalidateAll).toHaveBeenCalled();
     });
   });
 });

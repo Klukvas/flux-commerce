@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { RedisService } from '../../../common/redis/redis.service.js';
+import { parseWithDates } from '../../../common/utils/json-reviver.js';
 
 @Injectable()
 export class CartCacheService {
@@ -10,7 +11,7 @@ export class CartCacheService {
 
   async get(token: string): Promise<unknown | null> {
     const data = await this.redis.get(`${this.PREFIX}${token}`);
-    return data ? JSON.parse(data) : null;
+    return parseWithDates(data);
   }
 
   async set(token: string, cart: unknown): Promise<void> {

@@ -6,6 +6,7 @@ export interface CreatePriceListData {
   readonly name: string;
   readonly description?: string;
   readonly currencyCode: string;
+  readonly salesChannelId?: string;
   readonly isDefault?: boolean;
   readonly priority?: number;
   readonly startsAt?: Date;
@@ -28,8 +29,9 @@ export class PriceListsService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(): Promise<PriceList[]> {
+  async findAll(channelId?: string): Promise<PriceList[]> {
     return this.prisma.priceList.findMany({
+      where: channelId ? { salesChannelId: channelId } : {},
       orderBy: { priority: 'asc' },
     });
   }
@@ -55,6 +57,7 @@ export class PriceListsService {
             name: input.name,
             description: input.description,
             currencyCode: input.currencyCode,
+            salesChannelId: input.salesChannelId,
             isDefault: true,
             priority: input.priority ?? 0,
             startsAt: input.startsAt,
@@ -72,6 +75,7 @@ export class PriceListsService {
         name: input.name,
         description: input.description,
         currencyCode: input.currencyCode,
+        salesChannelId: input.salesChannelId,
         isDefault: false,
         priority: input.priority ?? 0,
         startsAt: input.startsAt,

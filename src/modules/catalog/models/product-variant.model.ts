@@ -1,9 +1,33 @@
 import { ObjectType, Field, ID, Int, Float } from '@nestjs/graphql';
-import { VariantPriceModel } from './variant-price.model.js';
+import { VariantPriceModel } from '../../pricing/models/pricing-payloads.model.js';
 import { DimensionsModel } from './dimensions.model.js';
 import { MediaAssetModel } from './media-asset.model.js';
 import { OptionValueModel } from './option-value.model.js';
+import { CategoryModel } from './category.model.js';
+import { CollectionModel } from './collection.model.js';
 import { GraphQLJSON } from 'graphql-scalars';
+
+/** Lightweight product reference embedded on a variant (avoids circular import with ProductModel). */
+@ObjectType('VariantProduct')
+export class VariantProductModel {
+  @Field(() => ID)
+  id!: string;
+
+  @Field(() => String)
+  name!: string;
+
+  @Field(() => String)
+  slug!: string;
+
+  @Field(() => [CategoryModel])
+  categories!: CategoryModel[];
+
+  @Field(() => [CollectionModel])
+  collections!: CollectionModel[];
+
+  @Field(() => [MediaAssetModel])
+  media!: MediaAssetModel[];
+}
 
 @ObjectType()
 export class ProductVariantModel {
@@ -36,6 +60,9 @@ export class ProductVariantModel {
 
   @Field(() => [VariantAttributeValueModel])
   attributeValues!: VariantAttributeValueModel[];
+
+  @Field(() => VariantProductModel, { nullable: true })
+  product?: VariantProductModel;
 
   @Field(() => Date)
   createdAt!: Date;

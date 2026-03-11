@@ -43,4 +43,10 @@ export interface PaymentProviderAdapter {
   verifyWebhookSignature(rawBody: Buffer, signature: string): Promise<WebhookVerificationResult>;
 }
 
-export const PAYMENT_PROVIDER_ADAPTER = Symbol('PAYMENT_PROVIDER_ADAPTER');
+export const PAYMENT_PROVIDER_ADAPTERS = Symbol('PAYMENT_PROVIDER_ADAPTERS');
+export const PAYMENT_PROVIDER_REGISTRY = Symbol('PAYMENT_PROVIDER_REGISTRY');
+
+export interface PaymentProviderRegistry {
+  get(providerName: string): PaymentProviderAdapter;
+  has(providerName: string): boolean;
+}

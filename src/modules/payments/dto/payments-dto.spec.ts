@@ -77,6 +77,44 @@ describe('Payments DTO classes', () => {
 
       expect(result.success).toBe(false);
     });
+
+    it('should default provider to stripe when not specified', () => {
+      const result = createPaymentIntentSchema.safeParse({
+        orderId: '550e8400-e29b-41d4-a716-446655440000',
+        amount: 5000,
+        currencyCode: 'USD',
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.provider).toBe('stripe');
+      }
+    });
+
+    it('should accept monobank as provider', () => {
+      const result = createPaymentIntentSchema.safeParse({
+        orderId: '550e8400-e29b-41d4-a716-446655440000',
+        amount: 5000,
+        currencyCode: 'UAH',
+        provider: 'monobank',
+      });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.provider).toBe('monobank');
+      }
+    });
+
+    it('should reject unknown provider', () => {
+      const result = createPaymentIntentSchema.safeParse({
+        orderId: '550e8400-e29b-41d4-a716-446655440000',
+        amount: 5000,
+        currencyCode: 'USD',
+        provider: 'paypal',
+      });
+
+      expect(result.success).toBe(false);
+    });
   });
 
   describe('processRefundSchema', () => {

@@ -44,6 +44,7 @@ describe('PriceListsService', () => {
       expect(result).toEqual(priceLists);
       expect(prisma.priceList.findMany).toHaveBeenCalledWith({
         orderBy: { priority: 'asc' },
+        where: {},
       });
     });
   });

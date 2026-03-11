@@ -1,13 +1,17 @@
 import { PaymentsService } from './payments.service';
 import { PrismaService } from '../../../common/database/prisma.service';
 import { PaymentError } from '../../../common/errors/payment.error';
-import type { PaymentProviderAdapter } from '../adapters/payment-provider.interface';
+import type {
+  PaymentProviderAdapter,
+  PaymentProviderRegistry,
+} from '../adapters/payment-provider.interface';
 import { EventOutboxService } from '../../events/services/event-outbox.service';
 
 describe('PaymentsService', () => {
   let service: PaymentsService;
   let prisma: jest.Mocked<PrismaService>;
   let provider: jest.Mocked<PaymentProviderAdapter>;
+  let registry: jest.Mocked<PaymentProviderRegistry>;
   let outboxService: jest.Mocked<EventOutboxService>;
   let tx: Record<string, Record<string, jest.Mock>>;
 
@@ -86,11 +90,16 @@ describe('PaymentsService', () => {
       createRefund: jest.fn(),
     } as unknown as jest.Mocked<PaymentProviderAdapter>;
 
+    registry = {
+      get: jest.fn().mockReturnValue(provider),
+      has: jest.fn().mockReturnValue(true),
+    } as jest.Mocked<PaymentProviderRegistry>;
+
     outboxService = {
       create: jest.fn().mockResolvedValue({ id: 'outbox-1' }),
     } as unknown as jest.Mocked<EventOutboxService>;
 
-    service = new PaymentsService(prisma, provider, outboxService);
+    service = new PaymentsService(prisma, registry, outboxService);
   });
 
   describe('createIntent', () => {
@@ -134,6 +143,34 @@ describe('PaymentsService', () => {
       });
 
       expect(result).toEqual(mockIntent);
+    });
+
+    it('should look up provider from registry by name', async () => {
+      (provider.createPaymentIntent as jest.Mock).mockResolvedValue({
+        externalId: 'ext-1',
+        clientSecret: 'secret-abc',
+        status: 'requires_payment_method',
+      });
+      tx.paymentIntent.create.mockResolvedValue(mockIntent);
+      tx.paymentTransaction.create.mockResolvedValue(mockTransaction);
+
+      await service.createIntent('order-1', 5000, 'USD', 'monobank');
+
+      expect(registry.get).toHaveBeenCalledWith('monobank');
+    });
+
+    it('should default to stripe when provider is not specified', async () => {
+      (provider.createPaymentIntent as jest.Mock).mockResolvedValue({
+        externalId: 'ext-1',
+        clientSecret: 'secret-abc',
+        status: 'requires_payment_method',
+      });
+      tx.paymentIntent.create.mockResolvedValue(mockIntent);
+      tx.paymentTransaction.create.mockResolvedValue(mockTransaction);
+
+      await service.createIntent('order-1', 5000, 'USD');
+
+      expect(registry.get).toHaveBeenCalledWith('stripe');
     });
 
     it('should propagate provider errors', async () => {
@@ -421,17 +458,17 @@ describe('PaymentsService', () => {
   });
 
   describe('handleWebhookEvent', () => {
-    it('should update intent status to SUCCEEDED and create outbox event for payment_intent.succeeded', async () => {
-      (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockIntent);
+    it('should update intent status to SUCCEEDED and create outbox event for payment.succeeded', async () => {
+      (prisma.paymentIntent.findUnique as jest.Mock).mockResolvedValue(mockIntent);
       tx.paymentIntent.update.mockResolvedValue({
         ...mockIntent,
         status: 'SUCCEEDED',
       });
 
-      await service.handleWebhookEvent('payment_intent.succeeded', { id: 'ext-1' });
+      await service.handleWebhookEvent('stripe', 'payment.succeeded', { id: 'ext-1' });
 
-      expect(prisma.paymentIntent.findFirst).toHaveBeenCalledWith({
-        where: { externalId: 'ext-1' },
+      expect(prisma.paymentIntent.findUnique).toHaveBeenCalledWith({
+        where: { provider_externalId: { provider: 'stripe', externalId: 'ext-1' } },
       });
       expect(tx.paymentIntent.update).toHaveBeenCalledWith({
         where: { id: 'intent-1' },
@@ -447,14 +484,14 @@ describe('PaymentsService', () => {
       );
     });
 
-    it('should update intent status to FAILED and create outbox event for payment_intent.payment_failed', async () => {
-      (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockIntent);
+    it('should update intent status to FAILED and create outbox event for payment.failed', async () => {
+      (prisma.paymentIntent.findUnique as jest.Mock).mockResolvedValue(mockIntent);
       tx.paymentIntent.update.mockResolvedValue({
         ...mockIntent,
         status: 'FAILED',
       });
 
-      await service.handleWebhookEvent('payment_intent.payment_failed', { id: 'ext-1' });
+      await service.handleWebhookEvent('stripe', 'payment.failed', { id: 'ext-1' });
 
       expect(tx.paymentIntent.update).toHaveBeenCalledWith({
         where: { id: 'intent-1' },
@@ -471,23 +508,46 @@ describe('PaymentsService', () => {
     });
 
     it('should do nothing when data has no id field', async () => {
-      await service.handleWebhookEvent('payment_intent.succeeded', {});
+      await service.handleWebhookEvent('stripe', 'payment.succeeded', {});
 
-      expect(prisma.paymentIntent.findFirst).not.toHaveBeenCalled();
+      expect(prisma.paymentIntent.findUnique).not.toHaveBeenCalled();
     });
 
     it('should do nothing when no intent is found for the externalId', async () => {
-      (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(null);
+      (prisma.paymentIntent.findUnique as jest.Mock).mockResolvedValue(null);
 
-      await service.handleWebhookEvent('payment_intent.succeeded', { id: 'unknown-ext' });
+      await service.handleWebhookEvent('stripe', 'payment.succeeded', { id: 'unknown-ext' });
 
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
-    it('should do nothing for an unrecognized event type', async () => {
-      (prisma.paymentIntent.findFirst as jest.Mock).mockResolvedValue(mockIntent);
+    it('should update intent status to CANCELLED and create outbox event for payment.reversed', async () => {
+      (prisma.paymentIntent.findUnique as jest.Mock).mockResolvedValue(mockIntent);
+      tx.paymentIntent.update.mockResolvedValue({
+        ...mockIntent,
+        status: 'CANCELLED',
+      });
 
-      await service.handleWebhookEvent('payment_intent.created', { id: 'ext-1' });
+      await service.handleWebhookEvent('monobank', 'payment.reversed', { id: 'ext-1' });
+
+      expect(tx.paymentIntent.update).toHaveBeenCalledWith({
+        where: { id: 'intent-1' },
+        data: { status: 'CANCELLED' },
+      });
+      expect(outboxService.create).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: 'payment.reversed',
+          aggregateType: 'payment',
+          aggregateId: 'intent-1',
+        }),
+      );
+    });
+
+    it('should do nothing for an unrecognized event type', async () => {
+      (prisma.paymentIntent.findUnique as jest.Mock).mockResolvedValue(mockIntent);
+
+      await service.handleWebhookEvent('stripe', 'payment_intent.created', { id: 'ext-1' });
 
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });

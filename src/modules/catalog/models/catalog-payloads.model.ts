@@ -8,6 +8,7 @@ import { ProductVariantModel } from './product-variant.model.js';
 import { CategoryModel } from './category.model.js';
 import { CollectionModel } from './collection.model.js';
 import { MediaAssetModel } from './media-asset.model.js';
+import { BundleModel } from './bundle.model.js';
 
 // ── Product Payloads ───────────────────────────────────────
 
@@ -235,7 +236,54 @@ export const DeleteCollectionPayload = createUnionType({
   },
 });
 
+// ── Collection Product Payloads ────────────────────────────
+
+@ObjectType()
+export class AddProductToCollectionSuccess {
+  @Field(() => Boolean)
+  success!: boolean;
+}
+
+export const AddProductToCollectionPayload = createUnionType({
+  name: 'AddProductToCollectionPayload',
+  types: () => [AddProductToCollectionSuccess, GqlNotFoundError] as const,
+  resolveType(value: { success?: boolean; entity?: string }) {
+    if ('success' in value) return AddProductToCollectionSuccess;
+    return GqlNotFoundError;
+  },
+});
+
+@ObjectType()
+export class RemoveProductFromCollectionSuccess {
+  @Field(() => Boolean)
+  success!: boolean;
+}
+
+export const RemoveProductFromCollectionPayload = createUnionType({
+  name: 'RemoveProductFromCollectionPayload',
+  types: () => [RemoveProductFromCollectionSuccess, GqlNotFoundError] as const,
+  resolveType(value: { success?: boolean; entity?: string }) {
+    if ('success' in value) return RemoveProductFromCollectionSuccess;
+    return GqlNotFoundError;
+  },
+});
+
 // ── Media Payloads ─────────────────────────────────────────
+
+@ObjectType()
+export class UpdateMediaSuccess {
+  @Field(() => MediaAssetModel)
+  mediaAsset!: MediaAssetModel;
+}
+
+export const UpdateMediaPayload = createUnionType({
+  name: 'UpdateMediaPayload',
+  types: () => [UpdateMediaSuccess, GqlNotFoundError] as const,
+  resolveType(value: { mediaAsset?: unknown; entity?: string }) {
+    if ('mediaAsset' in value) return UpdateMediaSuccess;
+    return GqlNotFoundError;
+  },
+});
 
 @ObjectType()
 export class RequestMediaUploadSuccess {
@@ -281,6 +329,54 @@ export const DeleteMediaPayload = createUnionType({
   types: () => [DeleteMediaSuccess, GqlNotFoundError] as const,
   resolveType(value: { success?: boolean; entity?: string }) {
     if ('success' in value) return DeleteMediaSuccess;
+    return GqlNotFoundError;
+  },
+});
+
+// ── Bundle Payloads ──────────────────────────────────────────
+
+@ObjectType()
+export class CreateBundleSuccess {
+  @Field(() => BundleModel)
+  bundle!: BundleModel;
+}
+
+@ObjectType()
+export class UpdateBundleSuccess {
+  @Field(() => BundleModel)
+  bundle!: BundleModel;
+}
+
+@ObjectType()
+export class DeleteBundleSuccess {
+  @Field(() => Boolean)
+  success!: boolean;
+}
+
+export const CreateBundlePayload = createUnionType({
+  name: 'CreateBundlePayload',
+  types: () => [CreateBundleSuccess, GqlValidationError] as const,
+  resolveType(value: { bundle?: unknown; fields?: unknown[] }) {
+    if ('bundle' in value) return CreateBundleSuccess;
+    return GqlValidationError;
+  },
+});
+
+export const UpdateBundlePayload = createUnionType({
+  name: 'UpdateBundlePayload',
+  types: () => [UpdateBundleSuccess, GqlValidationError, GqlNotFoundError] as const,
+  resolveType(value: { bundle?: unknown; fields?: unknown[]; entity?: string }) {
+    if ('bundle' in value) return UpdateBundleSuccess;
+    if ('fields' in value) return GqlValidationError;
+    return GqlNotFoundError;
+  },
+});
+
+export const DeleteBundlePayload = createUnionType({
+  name: 'DeleteBundlePayload',
+  types: () => [DeleteBundleSuccess, GqlNotFoundError] as const,
+  resolveType(value: { success?: boolean; entity?: string }) {
+    if ('success' in value) return DeleteBundleSuccess;
     return GqlNotFoundError;
   },
 });
